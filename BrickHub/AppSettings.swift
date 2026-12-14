@@ -32,6 +32,13 @@ enum AppSettings {
     static let listingMinimumMinifiguresPerTheme = "listing.minimumMinifiguresPerTheme"
     static let listingTiers = "listing.discountTiers"
     static let listingFirmPrices = "listing.firmPrices"
+    /// Automatic feedback on received orders (`BrickLink.AutomaticFeedback`): the trigger's raw value ("" = off), the
+    /// rating's raw value and the comment (also what Leave Feedback starts with), and when it was turned on.
+    static let feedbackTrigger = "orders.feedback.trigger"
+    static let feedbackRating = "orders.feedback.rating"
+    static let feedbackComment = "orders.feedback.comment"
+    static let feedbackSince = "orders.feedback.since"
+    static let defaultFeedbackComment = String(localized: "Thank you for your order!")
     static let mcpPort = "mcp.port"
     static let mcpPermissions = "mcp.permissions"
 
@@ -61,6 +68,28 @@ enum AppSettings {
     /// Unprivileged ports.
     static let validMCPPorts = 1025 ... 65535
     #endif
+
+    /// The feedback Leave Feedback starts with, and automatic feedback leaves.
+    static var defaultFeedback: (rating: BrickLink.Order.Feedback.Rating, comment: String) {
+        let defaults = UserDefaults.standard
+        let comment = defaults.string(forKey: feedbackComment) ?? ""
+        return (BrickLink.Order.Feedback.Rating(rawValue: defaults.integer(forKey: feedbackRating)) ?? .praise,
+                comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? defaultFeedbackComment : comment)
+    }
+
+    /// Turns automatic feedback on or off to match the preferences (it runs after the next order download).
+    @MainActor
+    static func applyFeedbackSettings(to account: BrickLinkAccount) {
+        let defaults = UserDefaults.standard
+        guard let trigger = BrickLink.AutomaticFeedback.Trigger(rawValue: defaults.string(forKey: feedbackTrigger) ?? "") else {
+            account.automaticFeedback = nil
+            return
+        }
+        let since = defaults.object(forKey: feedbackSince) as? Double ?? Date.now.timeIntervalSince1970
+        let feedback = defaultFeedback
+        account.automaticFeedback = .init(trigger: trigger, rating: feedback.rating, comment: feedback.comment,
+                                          since: BrickLink.Day(Date(timeIntervalSince1970: since)))
+    }
 
     /// Pushes the cache age preferences into the caches.
     @MainActor

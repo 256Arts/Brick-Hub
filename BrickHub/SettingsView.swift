@@ -10,6 +10,7 @@ struct SettingsView: View {
         TabView {
             Tab("General", systemImage: "gearshape") { GeneralSettings().frame(height: 500) }
             Tab("Pricing", systemImage: "tag") { PricingSettings().frame(height: 600) }
+            Tab("Orders", systemImage: "shippingbox") { OrderSettings().frame(height: 420) }
             Tab("BrickLink", systemImage: "person.crop.circle") { AccountSettingsView().frame(height: 260) }
             Tab("Catalog", systemImage: "books.vertical") { CatalogSettings().frame(height: 520) }
             Tab("Assistants", systemImage: "point.3.connected.trianglepath.dotted") { MCPSettingsView().frame(height: 460) }
@@ -26,6 +27,7 @@ struct SettingsView: View {
             }
             GeneralSettings.sections
             PricingSettings.sections
+            OrderSettings.sections
             CatalogSettings.sections
         }
         #endif
@@ -43,7 +45,6 @@ private struct GeneralSettings: View {
     @ViewBuilder static var sections: some View {
         DefaultsSection()
         LotsSection()
-        NotificationsSection()
     }
 }
 
@@ -105,6 +106,68 @@ private struct DefaultsSection: View {
                 }
                 Button("Reload") { Task { try? await workspace.exchangeRates.refreshNow() } }
             }
+        }
+    }
+}
+
+// MARK: Orders
+
+private struct OrderSettings: View {
+    var body: some View {
+        Form { Self.sections }
+            .formStyle(.grouped)
+    }
+
+    @ViewBuilder static var sections: some View {
+        NotificationsSection()
+        FeedbackSection()
+    }
+}
+
+/// The seller's default feedback (Leave Feedback starts with it) and when it's left by itself.
+private struct FeedbackSection: View {
+    @Environment(Workspace.self) private var workspace
+    @AppStorage(AppSettings.feedbackTrigger) private var trigger = ""
+    @AppStorage(AppSettings.feedbackRating) private var rating = BrickLink.Order.Feedback.Rating.praise.rawValue
+    @AppStorage(AppSettings.feedbackComment) private var comment = AppSettings.defaultFeedbackComment
+
+    var body: some View {
+        if workspace.account.features.contains(.feedback) {
+            Section {
+                Picker("Leave Automatically", selection: $trigger) {
+                    Text("Never").tag("")
+                    Divider()
+                    ForEach(BrickLink.AutomaticFeedback.Trigger.allCases, id: \.self) { trigger in
+                        Text(trigger.title).tag(trigger.rawValue)
+                    }
+                }
+                Picker("Rating", selection: $rating) {
+                    ForEach(BrickLink.Order.Feedback.Rating.allCases, id: \.self) { Text($0.localizedName).tag($0.rawValue) }
+                }
+                TextField("Comment", text: $comment, prompt: Text(AppSettings.defaultFeedbackComment), axis: .vertical)
+                    .lineLimit(1 ... 4)
+            } header: {
+                Text("Feedback for Buyers")
+            } footer: {
+                Text("Leave Feedback starts with this rating and comment. Left automatically, it goes to buyers of orders that reach that point from the day you turn it on, unless you’ve already left feedback for them.")
+            }
+            .onChange(of: trigger) { old, new in
+                if old.isEmpty, !new.isEmpty { UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: AppSettings.feedbackSince) }
+                AppSettings.applyFeedbackSettings(to: workspace.account)
+                workspace.account.leaveAutomaticFeedback()
+            }
+            .onChange(of: rating) { AppSettings.applyFeedbackSettings(to: workspace.account) }
+            .onChange(of: comment) { AppSettings.applyFeedbackSettings(to: workspace.account) }
+        }
+    }
+}
+
+extension BrickLink.AutomaticFeedback.Trigger {
+    var title: LocalizedStringResource {
+        switch self {
+        case .shipped: "When Shipped"
+        case .received: "When the Buyer Receives It"
+        case .buyerFeedback: "After the Buyer’s Feedback"
         }
     }
 }

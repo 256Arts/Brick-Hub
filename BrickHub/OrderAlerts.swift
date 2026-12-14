@@ -5,7 +5,7 @@ import UserNotifications
 import BackgroundTasks
 #endif
 
-/// New-order awareness, opt-in (Settings > General > Notifications): received orders are checked every
+/// New-order awareness, opt-in (Settings > Orders > Notifications): received orders are checked every
 /// 15 minutes while the app runs (Mac and iOS alike) and by a background app refresh task on iOS. New
 /// ones post a notification; the app icon's badge counts the orders to pick, ship or invoice.
 @MainActor

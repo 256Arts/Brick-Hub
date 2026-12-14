@@ -86,8 +86,11 @@ or BrickStoreKit; port features from behaviour only. This repo is public: no sec
   (one page: summary + lots + payment/totals; next step = primary toolbar action; Open as Inventory pushes the lot table).
   The page only shows picked state; its Pick button pushes the order's lots in pick mode (by location; remarks split by
   `AppSettings.tagSeparator` (Settings; also Consolidate's Combine joiner; default ", ") are a lot's locations (`Lot.locations(separator:)`; `moveLocation` replaces the source in place, `renameLocation` merges duplicates), `PickList.plan` picks it at a stop already on the route, card says "Also in"); `workspace.pickProgress` (iCloud KVS, per order ID) — all picked = "Picked" (local).
-  Order status changes aren't made in the app: Packed/Shipped = Open on BrickLink.
-  `OrderAlerts` (opt-in, Settings > General): 15-min check while running + `BGAppRefreshTask` on iOS → notification for
+  Statuses are set through the account (`.orderStatus`): To Ship's primary action = Mark as Shipped, the toolbar's Status menu sets any
+  seller status; invoices are still sent on bricklink.com. Shipped-or-later orders show `OrderFeedbackSection` (`.feedback`; Leave Feedback…
+  sheet). Settings > Orders: notifications + feedback for buyers (`AppSettings.feedback*`, default rating/comment; automatic trigger →
+  `account.automaticFeedback` via `AppSettings.applyFeedbackSettings`, only orders changed since it was turned on).
+  `OrderAlerts` (opt-in, Settings > Orders): 15-min check while running + `BGAppRefreshTask` on iOS → notification for
   new received orders; icon badge = orders to pick, ship or invoice (same as the sidebar badge).
 - Icons: SF Symbols only. Standard actions (undo, copy, save, print, zoom…) get system commands and
   their built-in symbols — don't hand-pick icons for them. Country flags are emoji.

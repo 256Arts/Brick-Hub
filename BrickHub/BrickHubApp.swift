@@ -18,6 +18,7 @@ struct BrickHubApp: App {
         // Before anything else: Siri, Shortcuts and Spotlight can launch the app just to run an intent.
         workspace.registerForAppIntents()
         OrderAlerts.start(workspace)
+        if !ScreenshotMode.isActive { AppSettings.applyFeedbackSettings(to: workspace.account) }
         #if os(macOS)
         mcp = MCPService(workspace: workspace)
         if !ScreenshotMode.isActive { AppSettings.applyMCPSettings(to: mcp) }
