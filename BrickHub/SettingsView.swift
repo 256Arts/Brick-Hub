@@ -235,7 +235,7 @@ private struct CatalogSection: View {
         } header: {
             Text("BrickLink Catalog")
         } footer: {
-            Text("The catalog is checked for updates every time \(Bundle.main.appName) starts.")
+            Text("The catalog comes with \(Bundle.main.appName) and is updated with new versions of the app. Catalog data is sourced from [Rebrickable](https://rebrickable.com).")
         }
 
         Section {
