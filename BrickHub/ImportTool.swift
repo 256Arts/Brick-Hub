@@ -191,6 +191,7 @@ struct ImportTool: View {
             switch request.destination {
             case let .inventory(model):
                 if let result = model.apply(.add(lots: lots)) { model.selection = Set(result.insertedLots) }
+                workspace.fillCatalogGaps(in: model.document)
             case let .newInventory(name):
                 do {
                     let inventory = BrickLink.Inventory(lots: lots, currencyCode: AppSettings.newInventoryCurrency
@@ -220,7 +221,7 @@ extension InventoryViewModel {
                                                          source: url.lastPathComponent)
                 } else {
                     let data = try url.scopedContents()
-                    add(try BrickLink.importInventory(data, format: format, catalog: await workspace.loadedCatalog()))
+                    add(try BrickLink.importInventory(data, format: format, catalog: await workspace.loadedCatalog()), workspace: workspace)
                 }
             } catch {
                 editError = error.localizedDescription
@@ -236,15 +237,17 @@ extension InventoryViewModel {
             return
         }
         do {
-            add(try BrickLink.importInventory(Data(text.utf8), format: format, catalog: await workspace.loadedCatalog()))
+            add(try BrickLink.importInventory(Data(text.utf8), format: format, catalog: await workspace.loadedCatalog()), workspace: workspace)
         } catch {
             editError = error.localizedDescription
         }
     }
 
-    private func add(_ imported: BrickLink.XMLImport) {
+    /// Adds imported lots, then fetches the items the catalog lacks (`Workspace.fillCatalogGaps(in:)`).
+    private func add(_ imported: BrickLink.XMLImport, workspace: Workspace) {
         guard !imported.lots.isEmpty else { return }
         if let result = apply(.add(lots: imported.lots)) { selection = Set(result.insertedLots) }
+        workspace.fillCatalogGaps(in: document)
         if imported.report.invalidLotCount > 0 {
             editError = String(localized: "^[\(imported.report.invalidLotCount) lot](inflect: true) couldn’t be matched to catalog items and were imported incomplete.")
         }
