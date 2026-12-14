@@ -1,7 +1,7 @@
 # Brick Hub
 
 Multiplatform SwiftUI app (iOS, iPadOS, macOS 27), MIT. One source folder (`BrickHub/`), two app targets:
-- **BrickHub** (`com.256arts.brickhub`, App Store, MIT): links only **BrickKit** (`../BrickKit`) — `BrickWorkspace`
+- **BrickHub** (`com.256arts.brickhub`, App Store, MIT): uses **BrickKit** (`../BrickKit`) — `BrickWorkspace`
   (workspace, documents, account over any `AccountService`, actions, App Intents, MCP), `BrickCatalog` (published catalog),
   `BrickLinkAPIAccount` (official API, member's own keys; no carts/wanted lists).
 - **BrickStock** (`com.256arts.brickstock`, GPL-3, notarized download): also links **BrickStoreKit** (`../BrickStoreKit`,

@@ -24,15 +24,15 @@ Brick Hub reads and writes BrickStore's `.bsx` files, so it works side by side w
 | | **Brick Hub** | **BrickStock** |
 |---|---|---|
 | License | MIT | GPL-3 |
-| Get it | App Store | Notarized Mac download, or build it yourself |
+| Distribution | App Store (planned) | [Mac download](https://github.com/256Arts/Brick-Hub/releases), or build it yourself |
 | Catalog | Our published catalog ([BrickKit](https://github.com/256Arts/BrickKit)) | BrickStore's catalog database |
 | BrickLink sign-in | Your own BrickLink API keys | BrickStore access token |
 | Carts and wanted lists | — | ✓ |
 
-Both are built from the same sources in `BrickHub/`. The `BrickHub` target links only the MIT
-[BrickKit](https://github.com/256Arts/BrickKit) packages. The `BrickStock` target also links
-[BrickStoreKit](https://github.com/256Arts/BrickStoreKit), the GPL-3 layer derived from BrickStore, so
-BrickStock builds are distributed under the GPL v3. Each target's backend is set up in `Targets/<target>/Backend.swift`.
+Both are built from the same sources in `BrickHub/`. Both use
+[BrickKit](https://github.com/256Arts/BrickKit) and [PriceHistoryKit](https://github.com/256Arts/PriceHistoryKit).
+Only `BrickStock` links [BrickStoreKit](https://github.com/256Arts/BrickStoreKit), the GPL-3 layer derived from
+BrickStore. Each target's backend is set up in `Targets/<target>/Backend.swift`.
 
 ## Building
 
@@ -52,8 +52,8 @@ Issues and pull requests are welcome. Agent and contributor notes on the app's s
 ## License
 
 The app's code is MIT; see [LICENSE](LICENSE). The BrickStock build links BrickStoreKit, which is derived from
-BrickStore, © 2004–2026 Robert Griebl, and licensed under the [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html),
-so BrickStock as a whole is distributed under the GPL v3.
+BrickStore, © 2004–2026 Robert Griebl, so the combined BrickStock build is distributed under the
+[GNU GPL v3](Targets/BrickStock/COPYING-GPL-3.0.txt).
 
 All data from [bricklink.com](https://www.bricklink.com) is owned by BrickLink. BrickLink and LEGO are
 trademarks of the LEGO Group, which does not sponsor, authorize or endorse this software.
