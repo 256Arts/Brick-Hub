@@ -594,7 +594,7 @@
 		000000000000000311000000 /* Debug configuration for PBXNativeTarget "BrickStock" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = App;
+				ASSETCATALOG_COMPILER_APPICON_NAME = Stock;
 				CODE_SIGN_ENTITLEMENTS = BrickHub/BrickHub.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -640,7 +640,7 @@
 		000000000000000312000000 /* Release configuration for PBXNativeTarget "BrickStock" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = App;
+				ASSETCATALOG_COMPILER_APPICON_NAME = Stock;
 				CODE_SIGN_ENTITLEMENTS = BrickHub/BrickHub.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;

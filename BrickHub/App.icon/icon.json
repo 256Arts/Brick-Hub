@@ -12,7 +12,7 @@
           "image-name" : "App.svg",
           "name" : "App",
           "position" : {
-            "scale" : 0.82,
+            "scale" : 1,
             "translation-in-points" : [
               0,
               0
