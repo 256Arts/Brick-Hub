@@ -1,0 +1,59 @@
+import XCTest
+
+/// Open as Inventory pushes the order's lot table over its page; the window's toolbar swaps without crashing.
+@MainActor
+final class OpenOrderInventoryUITests: XCTestCase {
+    func testOpenOrderAsInventory() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshotMode"]
+        app.launch()
+        #if os(macOS)
+        app.activate()
+        if !app.windows.firstMatch.waitForExistence(timeout: 10) { app.typeKey("n", modifierFlags: .command) }
+        #endif
+
+        let orders = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Orders Received' OR value == 'Orders Received'")).element(boundBy: 0)
+        #if os(iOS)
+        // iPhone opens on the featured inventory: back to the sidebar.
+        if !orders.waitForExistence(timeout: 10) { app.navigationBars.buttons.element(boundBy: 0).tap() }
+        #endif
+        XCTAssertTrue(orders.waitForExistence(timeout: 30))
+        press(orders)
+        sleep(4)
+        XCTAssertEqual(app.state, .runningForeground, "survived Orders Received")
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'modular_mike' OR value CONTAINS 'modular_mike'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 60))
+        #if os(macOS)
+        row.doubleClick()
+        #else
+        row.tap()
+        #endif
+        sleep(4)
+        XCTAssertEqual(app.state, .runningForeground, "survived opening the order")
+
+        if !app.buttons["Open as Inventory"].firstMatch.waitForExistence(timeout: 5) {
+            #if os(macOS)
+            app.toolbars.firstMatch.menuButtons.allElementsBoundByIndex.last?.click() // Overflow
+            #else
+            app.buttons["TopOverflowBarButtonItem"].firstMatch.tap()
+            #endif
+        }
+        let open = app.descendants(matching: .any)["Open as Inventory"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        press(open)
+        sleep(5)
+        XCTAssertEqual(app.state, .runningForeground, "the app survived opening the lot table")
+        XCTAssertTrue(app.tables.firstMatch.waitForExistence(timeout: 10) || app.outlines.firstMatch.exists
+            || app.collectionViews["Lots"].exists, "the order's lots")
+    }
+
+    private func press(_ element: XCUIElement) {
+        #if os(macOS)
+        element.click()
+        #else
+        element.tap()
+        #endif
+    }
+}

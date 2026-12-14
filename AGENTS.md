@@ -1,12 +1,16 @@
-# BrickStock
+# Brick Hub
 
-Multiplatform SwiftUI app (iOS, iPadOS, macOS 27). Core logic, models and App Intents live in
-**BrickStoreKit** (`../BrickStoreKit`, GPL) over **BrickKit** (`../BrickKit`, MIT, shared with other apps) — put non-UI code
-there, not here: BrickStore-specific code in BrickStoreKit, everything else in BrickKit.
+Multiplatform SwiftUI app (iOS, iPadOS, macOS 27), MIT. One source folder (`BrickHub/`), two app targets:
+- **BrickHub** (`com.256arts.brickhub`, App Store, MIT): links only **BrickKit** (`../BrickKit`) — `BrickWorkspace`
+  (workspace, documents, account over any `AccountService`, actions, App Intents, MCP), `BrickCatalog` (published catalog),
+  `BrickLinkAPIAccount` (official API, member's own keys; no carts/wanted lists).
+- **BrickStock** (`com.256arts.brickstock`, GPL-3, notarized download): also links **BrickStoreKit** (`../BrickStoreKit`,
+  GPL: BrickStore's catalog DB, affiliate price guides, BrickStore-token account incl. carts/wanted lists).
+Per-target code is only `Targets/<target>/Backend.swift` (`Backend.workspace(...)`); shared code imports `BrickWorkspace`,
+never BrickStoreKit. Gate features on `workspace.account.features`, not on the target. Non-UI code goes in BrickKit.
 
-Reference: the Qt app [rgriebl/brickstore](https://github.com/rgriebl/brickstore) (GPL-3), checked out read-only at
-`../BrickStore` if present. Port features, not its widget structure. This repo is public: no secrets, account data or
-personal paths in commits.
+**Clean room:** this repo and BrickKit are MIT — never copy or translate code from `../BrickStore` (rgriebl/brickstore, GPL-3)
+or BrickStoreKit; port features from behaviour only. This repo is public: no secrets, account data or personal paths in commits.
 
 ## Design
 
@@ -14,7 +18,7 @@ personal paths in commits.
   BrickLink account (store inventory, orders, wanted lists, carts). Local inventories are `.bsx`
   files in the app's iCloud Documents folder, listed in the sidebar. Each open inventory owns an `UndoManager`.
 - Mac: `WindowGroup(for: InventoryID.self)` opens an inventory in its own window; the MCP server
-  (`MCPService` from BrickStoreKit) runs only in the Mac app (`#if os(macOS)`): owned by `BrickStockApp`, off by default,
+  (`MCPService` from BrickWorkspace) runs only in the Mac app (`#if os(macOS)`): owned by `BrickHubApp`, off by default,
   Settings > Assistants (`MCPSettingsView`) sets enabled/port/permissions, `AppSettings.applyMCPSettings` applies them.
   Sandbox: `ENABLE_INCOMING_NETWORK_CONNECTIONS` (network.server).
 - No document-era vocabulary: inventories autosave (no Save; a failed save is a quiet status-bar state). File menu =
@@ -66,7 +70,7 @@ personal paths in commits.
   Item/Color (`CatalogSheet.swift`, routed via `InventoryViewModel.catalogTask`). Search runs over `Workspace.catalogIndex()`
   off-main; the search field keeps focus while ↑/↓ move the selection. Layout adapts to the sheet's width, not the platform.
   `PartOutView` (items with an inventory): Add Items' Add Parts… adds the parts; the lots' Part Out… (`catalogTask`) replaces them.
-- BrickLink: sidebar section shows a sign-in prompt until there's a token (`SignInView`; `AccountSettingsView` = Mac Settings
+- BrickLink: sidebar section shows a sign-in prompt until signed in (`SignInView` renders the service's `SignInForm`; `AccountSettingsView` = Mac Settings
   scene / iOS sidebar sheet). Store Inventory = `InventoryDetail(.brickLink(.store))`. Orders, Carts and
   Wanted Lists are list columns (`SidebarItem.listSection`): signed in, they make the window three columns (`ContentView.splitView`:
   sidebar | `OrdersView`/`CartsView`/`WantedListsView` (Sort menu) | `SourceDetail` of `WindowModel.selectedSource` — an order's
@@ -82,13 +86,13 @@ personal paths in commits.
   (one page: summary + lots + payment/totals; next step = primary toolbar action; Open as Inventory pushes the lot table).
   The page only shows picked state; its Pick button pushes the order's lots in pick mode (by location; remarks split by
   `AppSettings.tagSeparator` (Settings; also Consolidate's Combine joiner; default ", ") are a lot's locations (`Lot.locations(separator:)`; `moveLocation` replaces the source in place, `renameLocation` merges duplicates), `PickList.plan` picks it at a stop already on the route, card says "Also in"); `workspace.pickProgress` (iCloud KVS, per order ID) — all picked = "Picked" (local).
-  BrickLink has no order-status API for the token (upstream can't either): Packed/Shipped = Open on BrickLink.
+  Order status changes aren't made in the app: Packed/Shipped = Open on BrickLink.
   `OrderAlerts` (opt-in, Settings > General): 15-min check while running + `BGAppRefreshTask` on iOS → notification for
   new received orders; icon badge = orders to pick, ship or invoice (same as the sidebar badge).
 - Icons: SF Symbols only. Standard actions (undo, copy, save, print, zoom…) get system commands and
   their built-in symbols — don't hand-pick icons for them. Country flags are emoji.
-- App Intents: intents/entities come from BrickStoreKit (`BrickStoreKitAppIntents`); `AppIntents.swift` here holds the
-  package include + `BrickStockShortcuts`. `workspace.registerForAppIntents()` runs in `App.init`; `ContentView` shows
+- App Intents: intents/entities come from BrickWorkspace (`BrickWorkspaceAppIntents`); `AppIntents.swift` here holds the
+  package include + `BrickHubShortcuts`. `workspace.registerForAppIntents()` runs in `App.init`; `ContentView` shows
   `workspace.requestedInventory` (OpenIntent/Spotlight) and refreshes Spotlight + shortcut parameters when the library changes.
   `InventoryDetail`/`OrderView` annotate their `InventoryEntity`/`OrderEntity` (`.appEntityIdentifier`, Siri's "this"),
   checked by `OnScreenEntityUITests` (AppIntentsTesting; UI tests run from the Screenshots scheme).
