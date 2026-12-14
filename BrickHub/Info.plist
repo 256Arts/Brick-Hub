@@ -5,7 +5,7 @@
 	<!-- GENERATE_INFOPLIST_FILE merges its keys into this file; only keys without a build setting live here. -->
 	<key>NSUbiquitousContainers</key>
 	<dict>
-		<key>iCloud.com.256arts.brickstore</key>
+		<key>ICLOUD_CONTAINER</key>
 		<dict>
 			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
 			<true/>

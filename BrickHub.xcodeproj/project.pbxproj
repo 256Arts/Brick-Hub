@@ -515,6 +515,9 @@
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BrickHub/Info.plist;
+				ICLOUD_CONTAINER = iCloud.com.256arts.brickhub;
+				INFOPLIST_PREPROCESS = YES;
+				INFOPLIST_PREPROCESSOR_DEFINITIONS = "ICLOUD_CONTAINER=$(ICLOUD_CONTAINER)";
 				INFOPLIST_KEY_CFBundleDisplayName = "Brick Hub";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -561,6 +564,9 @@
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BrickHub/Info.plist;
+				ICLOUD_CONTAINER = iCloud.com.256arts.brickhub;
+				INFOPLIST_PREPROCESS = YES;
+				INFOPLIST_PREPROCESSOR_DEFINITIONS = "ICLOUD_CONTAINER=$(ICLOUD_CONTAINER)";
 				INFOPLIST_KEY_CFBundleDisplayName = "Brick Hub";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -607,6 +613,9 @@
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BrickHub/Info.plist;
+				ICLOUD_CONTAINER = iCloud.com.256arts.brickstore;
+				INFOPLIST_PREPROCESS = YES;
+				INFOPLIST_PREPROCESSOR_DEFINITIONS = "ICLOUD_CONTAINER=$(ICLOUD_CONTAINER)";
 				INFOPLIST_KEY_CFBundleDisplayName = "BrickStock";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -653,6 +662,9 @@
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BrickHub/Info.plist;
+				ICLOUD_CONTAINER = iCloud.com.256arts.brickstore;
+				INFOPLIST_PREPROCESS = YES;
+				INFOPLIST_PREPROCESSOR_DEFINITIONS = "ICLOUD_CONTAINER=$(ICLOUD_CONTAINER)";
 				INFOPLIST_KEY_CFBundleDisplayName = "BrickStock";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
