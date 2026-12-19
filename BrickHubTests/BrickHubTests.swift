@@ -10,11 +10,18 @@ struct BrickHubTests {
 
     @Test(arguments: [
         SidebarItem.brickLink(.orders),
+        .brickLink(.analytics),
         .inventory(.library("My: Parts.bsx")),
         .inventory(.recent(UUID())),
     ])
     func sidebarSelectionRestores(_ item: SidebarItem) {
         #expect(SidebarItem(rawValue: item.rawValue) == item)
+    }
+
+    @MainActor @Test func analyticsOpensDirectlyFromStore() {
+        #expect(BrickLinkSection.store.contains(.analytics))
+        #expect(BrickLinkSection.analytics.requiredFeature == .receivedOrders)
+        #expect(SidebarItem.brickLink(.analytics).listSection == nil)
     }
 
     @Test func rejectsUnknownSelections() {

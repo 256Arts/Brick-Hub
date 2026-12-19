@@ -55,7 +55,7 @@ struct OrdersView: View {
     private var account: BrickLinkAccount { workspace.account }
 
     private var orders: [BrickLink.Order] {
-        let from = BrickLink.Day(.now).adding(days: -period.rawValue)
+        let from = account.orderDay.adding(days: 1 - period.rawValue)
         return account.orders(kind: kind, status: statuses.isEmpty ? nil : statuses, from: from).filter(matchesSearch)
             .sorted(by: sort.areInIncreasingOrder)
     }
@@ -99,8 +99,7 @@ struct OrdersView: View {
             ToolbarItem(placement: .primaryAction) { filterMenu }
         }
         .task(id: period) {
-            // Fresh enough from earlier in the session, or just loaded from the cache.
-            if account.orders.lastUpdated.map({ $0.timeIntervalSinceNow < -15 * 60 }) ?? true { await refresh() }
+            try? await account.refreshOrders(lastDays: refreshDays)
         }
     }
 
@@ -202,10 +201,13 @@ struct OrdersView: View {
         .badge(statuses.count) // Number of statuses filtered on; hidden when showing all.
     }
 
-    /// Downloads the period's orders — received ones far enough back to cover every order still to do.
+    /// Received orders reach far enough back to cover every order still to do.
+    private var refreshDays: Int {
+        kind == .received ? workspace.fulfillmentRefreshDays(minimumDays: period.rawValue) : period.rawValue
+    }
+
     private func refresh() async {
-        let days = kind == .received ? workspace.fulfillmentRefreshDays(minimumDays: period.rawValue) : period.rawValue
-        _ = try? await account.updateOrders(.lastDays(days))
+        try? await account.refreshOrders(lastDays: refreshDays, force: true)
     }
 }
 

@@ -151,7 +151,7 @@ struct OrderView: View {
         }
         ToolbarItemGroup(placement: .secondaryAction) {
             if order.kind == .placed {
-                Button("Distribute Parts…", systemImage: "square.stack.3d.up") { isDistributing = true }
+                Button("Put Away Parts…", systemImage: "square.stack.3d.up") { isDistributing = true }
                     .disabled(loadedOrderID != order.id || lots.isEmpty || loadError != nil)
             }
             Button("Open as Inventory", systemImage: "tablecells") { openInventory(false) }

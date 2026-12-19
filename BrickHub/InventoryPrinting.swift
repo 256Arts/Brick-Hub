@@ -150,14 +150,25 @@ struct PrintJob {
     /// One PDF page per laid-out page, vector text.
     @MainActor
     func pdfData() -> Data {
+        let pages = self.pages
+        return PrintPDF.data(size: paper.size, pageCount: pages.count) { index in
+            PrintPage(job: self, index: index, page: pages[index], pageCount: pages.count)
+        }
+    }
+}
+
+/// Inventory sheets and individual labels both use PDF points and preserve vector text.
+@MainActor
+enum PrintPDF {
+    static func data<Page: View>(size: CGSize, pageCount: Int, page: (Int) -> Page) -> Data {
+        guard pageCount > 0 else { return Data() }
         let data = NSMutableData()
-        var box = CGRect(origin: .zero, size: paper.size)
+        var box = CGRect(origin: .zero, size: size)
         guard let consumer = CGDataConsumer(data: data as CFMutableData),
               let context = CGContext(consumer: consumer, mediaBox: &box, nil) else { return Data() }
-        let pages = self.pages
-        for (index, page) in pages.enumerated() {
-            let renderer = ImageRenderer(content: PrintPage(job: self, index: index, page: page, pageCount: pages.count))
-            renderer.proposedSize = .init(paper.size)
+        for index in 0..<pageCount {
+            let renderer = ImageRenderer(content: page(index))
+            renderer.proposedSize = .init(size)
             renderer.render { _, draw in
                 context.beginPDFPage(nil)
                 draw(context)
@@ -407,13 +418,36 @@ private struct PickRow: View {
 // MARK: Sending to a printer
 
 @MainActor
-enum PDFPrinter {
-    static func print(_ data: Data, jobName: String, actualSize: Bool = false, tape: Bool = false) {
+final class PDFPrinter {
+    enum Media {
+        case paper, labelSheet, tape, bagLabel
+
+        var singleLabel: Bool { self == .tape || self == .bagLabel }
+    }
+
+    /// Anchor the iPad print panel to the initiating control in its own window.
+    @ViewBuilder var anchor: some View {
+        #if os(iOS)
+        PrintAnchor(printer: self).allowsHitTesting(false)
+        #endif
+    }
+
+    #if os(iOS)
+    private weak var source: UIView?
+
+    private struct PrintAnchor: UIViewRepresentable {
+        let printer: PDFPrinter
+        func makeUIView(context: Context) -> UIView { UIView() }
+        func updateUIView(_ view: UIView, context: Context) { printer.source = view }
+    }
+    #endif
+
+    func print(_ data: Data, jobName: String, media: Media = .paper) {
         #if os(macOS)
         guard let document = PDFDocument(data: data) else { return }
         let info = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()
-        if tape {
-            info.paperSize = DrawerLabelLayout.size
+        if media.singleLabel, let first = document.page(at: 0) {
+            info.paperSize = first.bounds(for: .mediaBox).size
             info.orientation = .landscape
             info.scalingFactor = 1
             info.leftMargin = 0
@@ -421,17 +455,24 @@ enum PDFPrinter {
             info.topMargin = 0
             info.bottomMargin = 0
         }
-        let operation = document.printOperation(for: info, scalingMode: actualSize ? .pageScaleNone : .pageScaleToFit, autoRotate: !tape)
+        let operation = document.printOperation(for: info, scalingMode: media == .paper ? .pageScaleToFit : .pageScaleNone,
+                                                autoRotate: !media.singleLabel)
         operation?.jobTitle = jobName
         operation?.run()
         #else
         let controller = UIPrintInteractionController.shared
         let info = UIPrintInfo(dictionary: nil)
         info.jobName = jobName
-        info.outputType = tape ? .grayscale : .general
+        info.outputType = media == .tape ? .grayscale : .general
+        if media.singleLabel { info.orientation = .landscape }
+        controller.showsPaperSelectionForLoadedPapers = media.singleLabel
         controller.printInfo = info
         controller.printingItem = data
-        controller.present(animated: true)
+        if let source, source.traitCollection.userInterfaceIdiom == .pad {
+            controller.present(from: source.bounds, in: source, animated: true)
+        } else {
+            controller.present(animated: true)
+        }
         #endif
     }
 }
@@ -479,6 +520,7 @@ struct PrintSheet: View {
     @State private var dpi = 180
     @State private var tapeLabels: [CGImage] = []
     @State private var printError: String?
+    @State private var printer = PDFPrinter()
 
     init(model: InventoryViewModel) {
         document = model.document
@@ -526,6 +568,8 @@ struct PrintSheet: View {
                             Text("Brother P-touch · 12 mm").tag(true)
                         }
                         .onChange(of: useTape) { if useTape { labelStyle = .shaded } }
+                    }
+                    if template == .drawerLabels {
                         Picker("Artwork", selection: $labelStyle) {
                             Text("Black & White · Outlines").tag(PartArt.Style.monochrome)
                             Text("Black & White · Shaded").tag(PartArt.Style.shaded)
@@ -602,9 +646,10 @@ struct PrintSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Print…", systemImage: "printer") {
                         let job = makeJob()
-                        PDFPrinter.print(tape ? BrotherTape.pdf(tapeLabels) : job.pdfData(), jobName: job.title,
-                                         actualSize: template.isLabels, tape: tape)
+                        printer.print(tape ? BrotherTape.pdf(tapeLabels) : job.pdfData(), jobName: job.title,
+                                      media: tape ? .tape : template.isLabels ? .labelSheet : .paper)
                     }
+                    .background(printer.anchor)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canPrint)
                 }

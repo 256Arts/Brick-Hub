@@ -70,6 +70,7 @@ struct InventoryToolbar<SourceActions: View, MoreItems: View>: ToolbarContent {
                     }
                     Divider()
                     Button("Create Listing…", systemImage: "tag") { model.listingRequest = ListingRequest() }
+                    Button("Print Bag Labels…") { model.catalogTask = .bagLabels(model.labelSet(for: model.selection)) }
                     Button("Print…", systemImage: "printer") { model.isPrinting = true }
                 }
                 #if !os(macOS)

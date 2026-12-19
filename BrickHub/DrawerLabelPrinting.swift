@@ -1,44 +1,30 @@
 import BrickWorkspace
 import SwiftUI
 
-/// One printable label, shared by sheet and tape output. Only a single-design drawer
-/// gets a part picture: a mixed drawer shouldn't look like it holds just one part.
+/// Sheet and tape share the same label. A location identifies the drawer, not its contents.
 struct DrawerLabelItem: Identifiable {
     let id: String
-    let name: String
-    let partID: String?
-    let isLocation: Bool
+    let partName: String?
+    var partID: String? { partName == nil ? nil : id }
 
     init(part: BrickLink.Lot) {
         id = part.itemID
-        name = part.itemName
-        partID = part.itemID
-        isLocation = false
+        partName = part.itemName
     }
 
-    private init(location: String, contents: [BrickLink.Lot]) {
+    private init(location: String) {
         id = location
-        isLocation = true
-        if let first = contents.first, first.itemTypeID == "P", !first.itemID.isEmpty,
-           contents.allSatisfy({ $0.itemTypeID == "P" && $0.itemID == first.itemID }) {
-            partID = first.itemID
-            name = first.itemName.isEmpty ? first.itemID : first.itemName
-        } else {
-            partID = nil
-            var seen = Set<String>()
-            name = contents.map(\.itemID).filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(3).joined(separator: " · ")
-        }
+        partName = nil
     }
 
     static func locations(in lots: [BrickLink.Lot], separator: String, only: String?) -> [Self] {
-        var groups: [String: [BrickLink.Lot]] = [:]
+        var names = Set<String>()
         for lot in lots where lot.status != .exclude {
             for location in lot.locations(separator: separator) where !location.isEmpty && (only == nil || only == location) {
-                groups[location, default: []].append(lot)
+                names.insert(location)
             }
         }
-        return groups.map { Self(location: $0.key, contents: $0.value) }
-            .sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+        return names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map(Self.init(location:))
     }
 }
 
@@ -96,32 +82,29 @@ private struct DrawerLabel: View {
     let tape: Bool
 
     var body: some View {
-        let side: CGFloat = tape ? BrotherTape.printable.height : 29
-        HStack(spacing: tape ? 3 : 4) {
-            if let image {
-                Image(decorative: image, scale: 1)
-                    .resizable()
-                    .interpolation(image.bitsPerPixel == 1 ? .none : .high)
-                    .frame(width: side, height: side)
-            }
-            VStack(alignment: .leading, spacing: tape ? 0 : 1) {
-                if item.isLocation {
-                    Text(item.id).font(.system(size: tape ? 14 : 16, weight: .bold))
-                        .lineLimit(1).minimumScaleFactor(0.45).layoutPriority(1)
-                    if !item.name.isEmpty {
-                        Text(item.name).font(.system(size: tape ? 7 : 8)).lineLimit(1)
-                    }
-                } else {
-                    if !item.name.isEmpty, item.name != item.id {
-                        Text(item.name.replacingOccurrences(of: " x ", with: "×"))
+        if let name = item.partName {
+            let side: CGFloat = tape ? BrotherTape.printable.height : 29
+            HStack(spacing: tape ? 3 : 4) {
+                if let image {
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .interpolation(image.bitsPerPixel == 1 ? .none : .high)
+                        .frame(width: side, height: side)
+                }
+                VStack(alignment: .leading, spacing: tape ? 0 : 1) {
+                    if !name.isEmpty, name != item.id {
+                        Text(name.replacingOccurrences(of: " x ", with: "×"))
                             .font(.system(size: tape ? 8 : 10, weight: .bold))
                             .lineLimit(2)
                             .frame(maxHeight: tape ? 17 : 20)
                     }
                     Text(item.id).font(.system(size: tape ? 7 : 8, weight: .medium)).lineLimit(1).layoutPriority(1)
                 }
+                .minimumScaleFactor(tape ? 0.75 : 0.7)
             }
-            .minimumScaleFactor(tape ? 0.75 : 0.7)
+        } else {
+            Text(item.id).font(.system(size: tape ? 18 : 22, weight: .bold))
+                .lineLimit(1).minimumScaleFactor(0.35).frame(maxWidth: .infinity)
         }
     }
 }

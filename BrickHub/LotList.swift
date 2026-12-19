@@ -97,6 +97,9 @@ struct LotMenuItems: View {
 
     var body: some View {
         if !ids.isEmpty {
+            if let set = model.labelSet(for: ids) {
+                Button("Print Bag Labels…") { model.catalogTask = .bagLabels(set) }
+            }
             if model.isReadOnly {
                 if ids.count == 1, let id = ids.first, let row = model.row(for: id) {
                     FilterMenuItems(model: model, row: row)

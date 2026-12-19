@@ -9,6 +9,8 @@ enum CatalogTask: Identifiable, Hashable {
     case changeColor(Set<BrickLink.Lot.ID>)
     /// "Part Out" these lots: replace them with their parts.
     case partOut(Set<BrickLink.Lot.ID>)
+    /// Print directly for a set lot, or choose a set when the inventory contains its parts.
+    case bagLabels(BagLabelSet?)
 
     var id: Self { self }
 }
@@ -22,12 +24,19 @@ extension View {
             case let .changeItem(ids): ChangeItemView(model: model, ids: ids)
             case let .changeColor(ids): ChangeColorView(model: model, ids: ids)
             case let .partOut(ids): PartOutView(model: model, source: .lots(ids))
+            case let .bagLabels(set): BagLabelSheet(set: set)
             }
         }
     }
 }
 
 extension InventoryViewModel {
+    func labelSet(for ids: Set<BrickLink.Lot.ID>) -> BagLabelSet? {
+        guard ids.count == 1, let id = ids.first, let lot = row(for: id)?.lot,
+              lot.itemTypeID == "S", !lot.itemID.isEmpty else { return nil }
+        return BagLabelSet(id: lot.itemID, name: lot.itemName)
+    }
+
     /// The item shared by all `ids` (nil when mixed or unresolved).
     func commonItem(of ids: Set<BrickLink.Lot.ID>) -> BrickLink.Item? {
         let items = Set(document.inventory.lots.lazy.filter { ids.contains($0.id) }.map(\.item))

@@ -45,6 +45,10 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .printItem) {
             Button("Create Listing…") { inventory?.listingRequest = ListingRequest() }
                 .disabled(inventory == nil || document?.state != .ready)
+            Button("Print Bag Labels…") {
+                if let inventory { inventory.catalogTask = .bagLabels(inventory.labelSet(for: inventory.selection)) }
+            }
+            .disabled(inventory == nil || document?.state != .ready)
             Button("Print…") { inventory?.isPrinting = true }
                 .keyboardShortcut("p")
                 .disabled(inventory == nil || document?.state != .ready)

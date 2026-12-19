@@ -79,12 +79,10 @@ struct DrawerLabelTests {
         var job = PrintJob(title: "", currencyCode: "USD", template: .locationLabels, paper: .a4,
                            lots: [first, second, excluded, part("3005")], separator: "; ")
         #expect(job.labels.map(\.id) == ["A2", "A10"])
-        #expect(job.labels.first?.name == "3001 · 3023")
-        #expect(job.labels.first?.partID == nil)
-        #expect(job.labels.last?.partID == "3001")
+        #expect(job.labels.allSatisfy { $0.partName == nil && $0.partID == nil })
         let pdf = try #require(PDFDocument(data: job.pdfData()))
-        #expect(pdf.string?.contains("A10") == true)
-        #expect(pdf.string?.contains("A2") == true)
+        let text = try #require(pdf.string)
+        #expect(text.split(whereSeparator: \.isWhitespace).sorted() == ["A10", "A2"])
         job.location = "A10"
         #expect(job.labels.map(\.id) == ["A10"])
         let item = try #require(job.labels.first)

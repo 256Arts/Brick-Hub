@@ -92,6 +92,12 @@ or BrickStoreKit; port features from behaviour only. This repo is public: no sec
   `account.automaticFeedback` via `AppSettings.applyFeedbackSettings`, only orders changed since it was turned on).
   `OrderAlerts` (opt-in, Settings > Orders): 15-min check while running + `BGAppRefreshTask` on iOS → notification for
   new received orders; icon badge = orders to pick, ship or invoice (same as the sidebar badge).
+- Analytics (`AnalyticsView`, `.receivedOrders`) is a sidebar detail, not a list column. `BrickLink.StoreAnalytics`
+  groups paid-through-completed item subtotals by seller currency and day. Analytics and Orders use
+  `BrickLinkAccount.refreshOrders(lastDays:force:)` to check full date coverage before skipping a download.
+- Orders Placed > Put Away Parts… (`OrderDistributionSheet`) applies `BuildDistribution` to local Have counts.
+- `PrintPDF` renders inventory pages and numbered bag labels for `PDFPrinter`. Print Bag Labels… (`catalogTask`)
+  uses the selected set or the sets-only `ItemBrowser`. Location Labels print names only, on sheets or tape.
 - Icons: SF Symbols only. Standard actions (undo, copy, save, print, zoom…) get system commands and
   their built-in symbols — don't hand-pick icons for them. Country flags are emoji.
 - App Intents: intents/entities come from BrickWorkspace (`BrickWorkspaceAppIntents`); `AppIntents.swift` here holds the

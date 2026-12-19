@@ -176,6 +176,7 @@ extension InventoryViewModel {
 struct PickBar: View {
     let model: InventoryViewModel
     @Environment(Workspace.self) private var workspace
+    @State private var printer = PDFPrinter()
 
     var body: some View {
         let progress = workspace.pickProgress
@@ -203,6 +204,7 @@ struct PickBar: View {
                 }
                 Button("Print Pick List…", systemImage: "printer") { printPickList() }
                     .labelStyle(.iconOnly)
+                    .background(printer.anchor)
                 Button("Done") { model.isPicking = false }
                     .fontWeight(.semibold)
                     .accessibilityHint("Leaves pick mode")
@@ -222,7 +224,7 @@ struct PickBar: View {
         let cache = workspace.pictures
         Task { @MainActor in
             await job.loadPictures(from: cache)
-            PDFPrinter.print(job.pdfData(), jobName: job.title)
+            printer.print(job.pdfData(), jobName: job.title)
         }
     }
 }

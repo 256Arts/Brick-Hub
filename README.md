@@ -13,7 +13,9 @@ Brick Hub reads and writes BrickStore's `.bsx` files, so it works side by side w
 - **BrickLink account**: store inventory and orders, with your own BrickLink API keys
 - **Store sync**: refreshes merge with your local edits and show conflicts instead of overwriting them
 - **Orders**: a to-do queue (to pick, to ship, awaiting payment), a picking sheet sorted by location,
-  and optional new-order notifications
+  optional new-order notifications, and Put Away Parts for purchases
+- **Analytics**: daily sales by currency, average order value, items, lots and repeat buyers over 7, 30 or 90 days
+- **Labels**: part artwork for drawers, location names, and numbered bags for a set
 - **Pricing**: price guides, one suggested-pricing strategy, and bulk edits such as "+10%"
 - **Catalog browser** for adding items, changing item or color, and parting out sets
 - **Import and export**: `.bsx`, BrickLink XML and CSV

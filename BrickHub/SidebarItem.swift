@@ -6,12 +6,13 @@ nonisolated enum BrickLinkSection: String, CaseIterable, Identifiable, Hashable 
     case storeInventory
     case locations
     case orders
+    case analytics
     case wantedLists
     case carts
     case placedOrders
 
     /// Sections under “My BrickLink Store”.
-    static let store: [BrickLinkSection] = [.storeInventory, .locations, .orders]
+    static let store: [BrickLinkSection] = [.storeInventory, .locations, .orders, .analytics]
     /// Sections for buying.
     static let buying: [BrickLinkSection] = [.wantedLists, .carts, .placedOrders]
 
@@ -19,7 +20,7 @@ nonisolated enum BrickLinkSection: String, CaseIterable, Identifiable, Hashable 
     var requiredFeature: BrickLink.AccountFeatures {
         switch self {
         case .storeInventory, .locations: .storeInventory
-        case .orders: .receivedOrders
+        case .orders, .analytics: .receivedOrders
         case .placedOrders: .placedOrders
         case .wantedLists: .wantedLists
         case .carts: .carts
@@ -33,6 +34,7 @@ nonisolated enum BrickLinkSection: String, CaseIterable, Identifiable, Hashable 
         case .storeInventory: "Store Inventory"
         case .locations: "Locations"
         case .orders: "Orders Received"
+        case .analytics: "Analytics"
         case .placedOrders: "Orders Placed"
         case .wantedLists: "Wanted Lists"
         case .carts: "Carts"
@@ -44,6 +46,7 @@ nonisolated enum BrickLinkSection: String, CaseIterable, Identifiable, Hashable 
         case .storeInventory: "storefront"
         case .locations: "tray.2"
         case .orders: "shippingbox"
+        case .analytics: "chart.bar.xaxis"
         case .placedOrders: "bag"
         case .wantedLists: "heart"
         case .carts: "cart"
@@ -62,7 +65,7 @@ extension SidebarItem {
     /// sidebar and the selected one.
     var listSection: BrickLinkSection? {
         switch self {
-        case let .brickLink(section) where section != .storeInventory: section
+        case let .brickLink(section) where section != .storeInventory && section != .analytics: section
         default: nil
         }
     }

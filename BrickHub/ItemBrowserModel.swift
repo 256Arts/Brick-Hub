@@ -8,12 +8,20 @@ final class ItemBrowserModel {
     /// Shown at once; more on request (SwiftUI lists of 100k+ rows diff slowly).
     static let resultLimit = 2_000
 
+    let fixedTypeID: Character?
+
+    init(fixedTypeID: Character? = nil) {
+        self.fixedTypeID = fixedTypeID
+    }
+
     var searchText = "" { didSet { if searchText != oldValue { search() } } }
     var itemTypeIndex: Int? {
         didSet {
             guard itemTypeIndex != oldValue else { return }
             if let categoryIndex, !categories.contains(where: { $0.index == categoryIndex }) { self.categoryIndex = nil }
-            UserDefaults.standard.set(itemTypeIndex.flatMap { catalog?.itemTypes[$0].id }.map(String.init), forKey: "catalogItemType")
+            if fixedTypeID == nil {
+                UserDefaults.standard.set(itemTypeIndex.flatMap { catalog?.itemTypes[$0].id }.map(String.init), forKey: "catalogItemType")
+            }
             search()
         }
     }
@@ -89,7 +97,13 @@ final class ItemBrowserModel {
             return
         }
         self.index = index
-        if let item {
+        if let fixedTypeID {
+            guard let type = index.catalog.itemType(id: fixedTypeID) else {
+                isUnavailable = true
+                return
+            }
+            itemTypeIndex = type.index
+        } else if let item {
             itemTypeIndex = item.itemTypeIndex
             categoryIndex = item.category?.index
             selectedItem = item

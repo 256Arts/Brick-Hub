@@ -42,11 +42,12 @@ struct OrderDistributionSheet: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("Distribute Order #\(orderID)")
+            .navigationTitle("Put Away Parts")
+            .navigationSubtitle("Order #\(orderID)")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     if applied {
-                        Button("Undo Distribution") { changeCounts(undo: true) }
+                        Button("Undo") { changeCounts(undo: true) }
                     } else if preview != nil {
                         Button("Back") { preview = nil }
                     } else {
@@ -57,7 +58,7 @@ struct OrderDistributionSheet: View {
                     if applied {
                         Button("Done") { dismiss() }
                     } else if let preview {
-                        Button("Apply") { changeCounts(undo: false) }.disabled(preview.sections.isEmpty)
+                        Button("Put Away") { changeCounts(undo: false) }.disabled(preview.sections.isEmpty)
                     } else {
                         Button("Preview") {
                             previewRequest = targets.filter { selection.contains($0.id) }.compactMap(\.inventoryID)
@@ -66,7 +67,7 @@ struct OrderDistributionSheet: View {
                     }
                 }
             }
-            .alert("Couldn’t Distribute Parts", isPresented: Binding { error != nil } set: { if !$0 { error = nil } }) {
+            .alert("Couldn’t Put Away Parts", isPresented: Binding { error != nil } set: { if !$0 { error = nil } }) {
                 Button("OK", role: .cancel) {}
             } message: { Text(error ?? "") }
         }
@@ -115,7 +116,7 @@ struct OrderDistributionSheet: View {
     private func changeCounts(undo: Bool) {
         guard let preview else { return }
         guard preview.documents.allSatisfy({ workspace.openDocument(for: $0.id) === $0 }) else {
-            error = String(localized: "A target inventory closed. Review the distribution again.")
+            error = String(localized: "A target inventory closed. Preview the changes again.")
             return
         }
         do {
@@ -167,7 +168,7 @@ private struct DistributionSections: View {
         } else if preview.sections.isEmpty {
             Text("None of these parts are missing from the selected builds.")
         } else {
-            Text("Builds closest to completion get parts first. Apply adds these quantities to Have counts in your inventories, not on BrickLink.")
+            Text("Builds closest to completion get parts first. Putting away parts updates Have counts in your inventories, not on BrickLink.")
         }
         ForEach(preview.sections) { group in
             Section { DistributionRows(parts: group.parts) } header: { Text(group.title) }

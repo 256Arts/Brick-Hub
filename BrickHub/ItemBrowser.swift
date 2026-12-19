@@ -48,14 +48,16 @@ struct ItemBrowser: View {
         VStack(spacing: 8) {
             searchField
             HStack(spacing: 12) {
-                Picker("Item Type", selection: $model.itemTypeIndex) {
-                    Text("All Types").tag(Int?.none)
-                    Divider()
-                    ForEach(model.catalog?.itemTypes ?? []) { type in
-                        Text(type.name).tag(Optional(type.index))
+                if model.fixedTypeID == nil {
+                    Picker("Item Type", selection: $model.itemTypeIndex) {
+                        Text("All Types").tag(Int?.none)
+                        Divider()
+                        ForEach(model.catalog?.itemTypes ?? []) { type in
+                            Text(type.name).tag(Optional(type.index))
+                        }
                     }
+                    .fixedSize()
                 }
-                .fixedSize()
                 if !showsCategoryList {
                     Picker("Category", selection: $model.categoryIndex) {
                         Text("All Categories").tag(Int?.none)

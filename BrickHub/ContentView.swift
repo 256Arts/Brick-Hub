@@ -62,7 +62,8 @@ struct ContentView: View {
                     case .placedOrders: OrdersView(kind: .placed, window: window)
                     case .carts: CartsView(window: window)
                     case .locations: LocationsView(window: window)
-                    case .wantedLists, .storeInventory: WantedListsView(window: window)
+                    case .wantedLists: WantedListsView(window: window)
+                    case .storeInventory, .analytics: EmptyView() // No list column.
                     }
                 }
                 .id(section)
@@ -177,7 +178,7 @@ struct InventoryDetail: View {
     }
 }
 
-/// A BrickLink section in the two-column window: the store inventory, or the sign-in prompt.
+/// A BrickLink section in the two-column window: store inventory, analytics, or the sign-in prompt.
 /// Signed in, the other sections list in their own column (`ContentView.splitView`).
 private struct BrickLinkSectionView: View {
     let section: BrickLinkSection
@@ -185,10 +186,16 @@ private struct BrickLinkSectionView: View {
     @Environment(WindowModel.self) private var window
 
     var body: some View {
-        if workspace.account.isSignedIn {
-            InventoryDetail(id: .brickLink(.store))
-        } else {
+        if !workspace.account.isSignedIn {
             SignInPrompt(section: section, window: window)
+        } else if section == .analytics {
+            if workspace.account.features.contains(section.requiredFeature) {
+                AnalyticsView(account: workspace.account)
+            } else {
+                ContentUnavailableView("Orders Unavailable", systemImage: section.systemImage)
+            }
+        } else {
+            InventoryDetail(id: .brickLink(.store))
         }
     }
 }
