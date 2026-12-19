@@ -105,6 +105,12 @@ struct LocationsView: View {
     @AppStorage("locations.sort") private var sort = LocationSort.name
     @AppStorage(AppSettings.tagSeparator) private var separator = BrickLink.Lot.tagSeparator
     @State private var locations: [StoreLocation]?
+    @State private var printing: LabelRequest?
+
+    private struct LabelRequest: Identifiable {
+        let id = UUID()
+        let location: String?
+    }
     /// The location whose name is being edited in its row.
     @State private var renaming: String?
     /// A rename into an existing location, waiting for the user to confirm the merge.
@@ -137,6 +143,8 @@ struct LocationsView: View {
         .contextMenu(forSelectionType: String.self) { names in
             // No Location is lots without one: nothing to rename.
             if names.count == 1, let name = names.first, !name.isEmpty {
+                Button("Print Location Label…", systemImage: "printer") { printing = LabelRequest(location: name) }
+                    .disabled(document.state != .ready)
                 Button("Rename", systemImage: "pencil") { renaming = name }
                     .disabled(document.state != .ready)
             }
@@ -167,7 +175,14 @@ struct LocationsView: View {
         .refreshable { await refresh() }
         .focusedSceneValue(\.refreshAction, RefreshAction(perform: refresh))
         .navigationTitle("Locations")
+        .sheet(item: $printing) { request in
+            PrintSheet(locationsIn: document, only: request.location)
+        }
         .toolbar {
+            ToolbarItem(placement: .secondaryAction) {
+                Button("Print Location Labels…", systemImage: "printer") { printing = LabelRequest(location: nil) }
+                    .disabled(document.state != .ready || named.isEmpty)
+            }
             ToolbarItem(placement: .primaryAction) {
                 SortMenu(selection: $sort) { Text($0.title) }
             }

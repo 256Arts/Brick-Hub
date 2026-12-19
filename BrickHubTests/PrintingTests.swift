@@ -11,7 +11,7 @@ struct PrintingTests {
             lot.reference = .unresolved(.init(itemTypeID: "P", itemID: "\(index)"))
             lot.quantity = index + 1
             lot.price = 0.5
-            lot.remarks = index.isMultiple(of: 2) ? "Box \(index)" : ""
+            lot.remarks = template == .locationLabels || index.isMultiple(of: 2) ? "Box \(index)" : ""
             return lot
         }
         return PrintJob(title: "Test", currencyCode: "USD", template: template, paper: .letter, lots: lots)
@@ -20,7 +20,7 @@ struct PrintingTests {
     @Test(arguments: PrintTemplate.allCases)
     func everyLotIsOnAPage(_ template: PrintTemplate) {
         let job = job(template, lots: 100)
-        #expect(job.pages.flatMap { $0 }.count == 100)
+        #expect(job.pages.reduce(0) { $0 + $1.count } == 100)
         #expect(job.pages.count > 1)
     }
 

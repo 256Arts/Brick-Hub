@@ -24,12 +24,14 @@ struct OrderView: View {
     @Environment(\.openURL) private var openURL
     /// In the order's own order: a lot's position is its key in `PickProgress`.
     @State private var lots: [BrickLink.Lot] = []
+    @State private var loadedOrderID: String?
     @State private var loadError: String?
     @State private var isFetchingAddress = false
     @State private var addressError: String?
     @State private var isChangingStatus = false
     @State private var actionError: String?
     @State private var isLeavingFeedback = false
+    @State private var isDistributing = false
 
     private var progress: PickProgress { workspace.pickProgress }
     private var features: BrickLink.AccountFeatures { workspace.account.features }
@@ -71,11 +73,13 @@ struct OrderView: View {
         .refreshable { await refresh() }
         .focusedSceneValue(\.refreshAction, RefreshAction(perform: refresh))
         .task(id: order.id) {
+            if loadedOrderID != order.id { lots = []; loadError = nil }
             await load(order)
             if order.address == nil { await fetchAddress(order) }
         }
         .task(id: "\(order.id) \(order.status)") { await loadFeedback(order) }
         .sheet(isPresented: $isLeavingFeedback) { LeaveFeedbackSheet(order: order) }
+        .sheet(isPresented: $isDistributing) { OrderDistributionSheet(orderID: order.id, lots: lots) }
         .alert("Couldn’t Update the Order", isPresented: Binding { actionError != nil } set: { if !$0 { actionError = nil } }) {
         } message: {
             Text(actionError ?? "")
@@ -146,6 +150,10 @@ struct OrderView: View {
             }
         }
         ToolbarItemGroup(placement: .secondaryAction) {
+            if order.kind == .placed {
+                Button("Distribute Parts…", systemImage: "square.stack.3d.up") { isDistributing = true }
+                    .disabled(loadedOrderID != order.id || lots.isEmpty || loadError != nil)
+            }
             Button("Open as Inventory", systemImage: "tablecells") { openInventory(false) }
                 .disabled(lots.isEmpty)
             if canChangeStatus(order) { statusMenu(order) }
@@ -192,9 +200,13 @@ struct OrderView: View {
 
     private func load(_ order: BrickLink.Order) async {
         do {
-            lots = try await workspace.account.inventory(for: order).inventory.lots
+            let downloaded = try await workspace.account.inventory(for: order).inventory.lots
+            guard !Task.isCancelled else { return }
+            lots = downloaded
+            loadedOrderID = order.id
             loadError = nil
         } catch {
+            guard !Task.isCancelled else { return }
             loadError = error.localizedDescription
         }
     }

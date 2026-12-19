@@ -10,6 +10,9 @@ enum PrintTemplate: String, CaseIterable, Identifiable {
     /// Lots sorted by location with a checkbox, for collecting them (the "picklist" script).
     case pickList
     case drawerLabels
+    case locationLabels
+
+    var isLabels: Bool { self == .drawerLabels || self == .locationLabels }
 
     var id: Self { self }
 
@@ -18,6 +21,7 @@ enum PrintTemplate: String, CaseIterable, Identifiable {
         case .classicList: "Classic List"
         case .pickList: "Pick List"
         case .drawerLabels: "Drawer Labels"
+        case .locationLabels: "Location Labels"
         }
     }
 
@@ -51,6 +55,8 @@ struct PrintJob {
     var pictures: [BrickLink.Picture.Key: CGImage] = [:]
     var labelStyle: PartArt.Style = .monochrome
     var labelPictures: [String: CGImage] = [:]
+    var separator = BrickLink.Lot.tagSeparator
+    var location: String?
 
     static let margin: CGFloat = 40
     private static let firstHeaderHeight: CGFloat = 70
@@ -61,7 +67,7 @@ struct PrintJob {
     /// The lots in print order.
     var orderedLots: [BrickLink.Lot] {
         switch template {
-        case .classicList: return lots
+        case .classicList, .locationLabels: return lots
         case .pickList: return lots.sortedForPicking()
         case .drawerLabels:
             var seen = Set<String>()
@@ -71,13 +77,32 @@ struct PrintJob {
         }
     }
 
-    /// Lots per page, as the pages are laid out.
-    var pages: [[BrickLink.Lot]] {
-        let lots = orderedLots
-        if template == .drawerLabels {
-            let capacity = DrawerLabelLayout(paper: paper).capacity
-            return stride(from: 0, to: lots.count, by: capacity).map { Array(lots[$0...].prefix(capacity)) }
+    var labels: [DrawerLabelItem] {
+        if template == .locationLabels {
+            return DrawerLabelItem.locations(in: lots, separator: separator, only: location)
         }
+        return orderedLots.map { DrawerLabelItem(part: $0) }
+    }
+
+    enum Page {
+        case list([BrickLink.Lot])
+        case labels([DrawerLabelItem])
+
+        var count: Int {
+            switch self {
+            case .list(let lots): lots.count
+            case .labels(let labels): labels.count
+            }
+        }
+    }
+
+    var pages: [Page] {
+        if template.isLabels {
+            let items = labels
+            let capacity = DrawerLabelLayout(paper: paper).capacity
+            return stride(from: 0, to: items.count, by: capacity).map { .labels(Array(items[$0...].prefix(capacity))) }
+        }
+        let lots = orderedLots
         let usable = paper.size.height - 2 * Self.margin - Self.footerHeight - Self.columnHeaderHeight
         let rowHeight = template.rowHeight
         let first = max(1, Int((usable - Self.firstHeaderHeight) / rowHeight))
@@ -94,7 +119,7 @@ struct PrintJob {
             let used = CGFloat(last.count) * rowHeight + (pages.count == 1 ? Self.firstHeaderHeight : 0)
             if used + Self.summaryHeight > usable { pages.append([]) }
         }
-        return pages
+        return pages.map(Page.list)
     }
 
     func image(for lot: BrickLink.Lot) -> CGImage? {
@@ -104,8 +129,8 @@ struct PrintJob {
     /// Loads the cached pictures of the lots (downloading ones that are missing would stall printing).
     @MainActor
     mutating func loadPictures(from cache: BrickLink.PictureCache) async {
-        if template == .drawerLabels {
-            labelPictures = await DrawerLabelLayout.pictures(ids: orderedLots.map(\.itemID), style: labelStyle)
+        if template.isLabels {
+            labelPictures = await DrawerLabelLayout.pictures(ids: Array(Set(labels.compactMap(\.partID))), style: labelStyle)
         } else {
             pictures = await LotPictures.cached(for: lots, from: cache)
         }
@@ -117,7 +142,7 @@ struct PrintJob {
     func pageImage(_ index: Int, scale: CGFloat = 2) -> CGImage? {
         let pages = self.pages
         guard pages.indices.contains(index) else { return nil }
-        let renderer = ImageRenderer(content: PrintPage(job: self, index: index, lots: pages[index], pageCount: pages.count))
+        let renderer = ImageRenderer(content: PrintPage(job: self, index: index, page: pages[index], pageCount: pages.count))
         renderer.scale = scale
         return renderer.cgImage
     }
@@ -130,8 +155,8 @@ struct PrintJob {
         guard let consumer = CGDataConsumer(data: data as CFMutableData),
               let context = CGContext(consumer: consumer, mediaBox: &box, nil) else { return Data() }
         let pages = self.pages
-        for (index, lots) in pages.enumerated() {
-            let renderer = ImageRenderer(content: PrintPage(job: self, index: index, lots: lots, pageCount: pages.count))
+        for (index, page) in pages.enumerated() {
+            let renderer = ImageRenderer(content: PrintPage(job: self, index: index, page: page, pageCount: pages.count))
             renderer.proposedSize = .init(paper.size)
             renderer.render { _, draw in
                 context.beginPDFPage(nil)
@@ -204,18 +229,19 @@ extension [BrickLink.Lot] {
 private struct PrintPage: View {
     let job: PrintJob
     let index: Int
-    let lots: [BrickLink.Lot]
+    let page: PrintJob.Page
     let pageCount: Int
 
     var body: some View {
-        if job.template == .drawerLabels {
-            DrawerLabelPage(paper: job.paper, lots: lots, pictures: job.labelPictures, style: job.labelStyle)
-        } else {
-            listPage
+        switch page {
+        case .labels(let items):
+            DrawerLabelPage(paper: job.paper, labels: items, pictures: job.labelPictures)
+        case .list(let lots):
+            listPage(lots)
         }
     }
 
-    private var listPage: some View {
+    private func listPage(_ lots: [BrickLink.Lot]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if index == 0 { header }
             columnHeader
@@ -224,7 +250,7 @@ private struct PrintPage: View {
                     switch job.template {
                     case .classicList: ClassicRow(lot: lot, image: job.image(for: lot), currencyCode: job.currencyCode)
                     case .pickList: PickRow(lot: lot, image: job.image(for: lot))
-                    case .drawerLabels: EmptyView()
+                    case .drawerLabels, .locationLabels: EmptyView()
                     }
                 }
                 .frame(height: job.template.rowHeight)
@@ -273,7 +299,7 @@ private struct PrintPage: View {
                     Color.clear.frame(width: 48)
                     Text("Item").frame(maxWidth: .infinity, alignment: .leading)
                 }
-            case .drawerLabels: EmptyView()
+            case .drawerLabels, .locationLabels: EmptyView()
             }
         }
         .font(.system(size: 8, weight: .semibold))
@@ -431,16 +457,21 @@ nonisolated struct PrintFile: FileDocument {
 
 /// Chooses the paper, previews the first page, then prints or exports a PDF.
 struct PrintSheet: View {
-    let model: InventoryViewModel
+    private let document: InventoryDocument
+    private let lots: [BrickLink.Lot]
+    private let selection: Set<BrickLink.Lot.ID>
+    private let location: String?
+    private let locationsOnly: Bool
+    @AppStorage(AppSettings.tagSeparator) private var separator = BrickLink.Lot.tagSeparator
     @Environment(Workspace.self) private var workspace
     @Environment(\.dismiss) private var dismiss
-    @State private var template = PrintTemplate.classicList
+    @State private var template: PrintTemplate
     @State private var labelStyle = PartArt.Style.monochrome
     @State private var paper = PaperSize.default
     @State private var selectedOnly = false
     @State private var loadedInput: PictureInput?
     @State private var labelPictures: [String: CGImage] = [:]
-    @State private var noParts = false
+    @State private var noLabels = false
     @State private var preview: CGImage?
     @State private var pictures: [BrickLink.Picture.Key: CGImage] = [:]
     @State private var exportFile: PrintFile?
@@ -449,22 +480,47 @@ struct PrintSheet: View {
     @State private var tapeLabels: [CGImage] = []
     @State private var printError: String?
 
-    private var hasSelection: Bool { !model.selection.isEmpty }
-    private var tape: Bool { template == .drawerLabels && useTape }
-    private var pictureInput: PictureInput {
-        PictureInput(template: template, style: labelStyle, selectedOnly: selectedOnly, tapeDPI: tape ? dpi : nil)
+    init(model: InventoryViewModel) {
+        document = model.document
+        lots = model.rows.map(\.lot)
+        selection = model.selection
+        location = model.location
+        locationsOnly = false
+        _template = State(initialValue: .classicList)
     }
-    private var canPrint: Bool { loadedInput == pictureInput && !noParts }
+
+    init(locationsIn document: InventoryDocument, only location: String?) {
+        self.document = document
+        lots = document.inventory.lots
+        selection = []
+        self.location = location
+        locationsOnly = true
+        _template = State(initialValue: .locationLabels)
+    }
+
+    private var hasSelection: Bool { !selection.isEmpty }
+    private var tape: Bool { template.isLabels && useTape }
+    private var pictureInput: PictureInput {
+        PictureInput(template: template, style: labelStyle, selectedOnly: selectedOnly, tapeDPI: tape ? dpi : nil,
+                     separator: separator)
+    }
+    private var canPrint: Bool { loadedInput == pictureInput && !noLabels }
+    private var emptyMessage: LocalizedStringKey {
+        template == .locationLabels ? "No named locations to label." : "No parts to label."
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Layout", selection: $template) {
-                        Text(PrintTemplate.classicList.title).tag(PrintTemplate.classicList)
-                        Text(PrintTemplate.drawerLabels.title).tag(PrintTemplate.drawerLabels)
+                    if !locationsOnly {
+                        Picker("Layout", selection: $template) {
+                            Text(PrintTemplate.classicList.title).tag(PrintTemplate.classicList)
+                            Text(PrintTemplate.drawerLabels.title).tag(PrintTemplate.drawerLabels)
+                            Text(PrintTemplate.locationLabels.title).tag(PrintTemplate.locationLabels)
+                        }
                     }
-                    if template == .drawerLabels {
+                    if template.isLabels {
                         Picker("Media", selection: $useTape) {
                             Text("Label Sheets").tag(false)
                             Text("Brother P-touch · 12 mm").tag(true)
@@ -490,16 +546,25 @@ struct PrintSheet: View {
                         Toggle("Selected Lots Only", isOn: $selectedOnly)
                     }
                 } footer: {
-                    if tape {
-                        Text("Choose 12 mm tape and print at actual size, or open the exported .lbx file in Brother P-touch Editor on a Mac or PC. Each part gets a separate 50 mm label.")
-                    } else if template == .drawerLabels {
-                        Text("One 50 × 12 mm label per unique part, regardless of color. Print at actual size.")
+                    if template.isLabels {
+                        VStack(alignment: .leading) {
+                            if template == .locationLabels {
+                                Text("One 50 × 12 mm label per named location in Remarks. Unplaced and excluded lots are skipped.")
+                            } else {
+                                Text("One 50 × 12 mm label per unique part, regardless of color.")
+                            }
+                            if tape {
+                                Text("Choose 12 mm tape and print at actual size, or open the exported .lbx file in Brother P-touch Editor on a Mac or PC.")
+                            } else {
+                                Text("Print at actual size.")
+                            }
+                        }
                     }
                 }
                 Section {
                     ZStack {
-                        if noParts, loadedInput == pictureInput {
-                            Text("No parts to label.")
+                        if noLabels, loadedInput == pictureInput {
+                            Text(emptyMessage)
                         } else if tape, canPrint, let first = tapeLabels.first {
                             VStack {
                                 Image(decorative: first, scale: 1).resizable().interpolation(.none).scaledToFit()
@@ -516,11 +581,11 @@ struct PrintSheet: View {
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 280)
-                    .accessibilityLabel(noParts ? "No parts to label." : "Preview of the first page")
+                    .accessibilityLabel(noLabels ? emptyMessage : "Preview of the first page")
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("Print")
+            .navigationTitle(locationsOnly ? "Print Location Labels" : "Print")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -538,14 +603,14 @@ struct PrintSheet: View {
                     Button("Print…", systemImage: "printer") {
                         let job = makeJob()
                         PDFPrinter.print(tape ? BrotherTape.pdf(tapeLabels) : job.pdfData(), jobName: job.title,
-                                         actualSize: template == .drawerLabels, tape: tape)
+                                         actualSize: template.isLabels, tape: tape)
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canPrint)
                 }
             }
             .fileExporter(isPresented: Binding { exportFile != nil } set: { if !$0 { exportFile = nil } },
-                          document: exportFile, contentType: tape ? PrintFile.lbx : .pdf, defaultFilename: model.document.title) { result in
+                          document: exportFile, contentType: tape ? PrintFile.lbx : .pdf, defaultFilename: document.title) { result in
                 switch result {
                 case .success: dismiss()
                 case .failure(let error): printError = error.localizedDescription
@@ -560,7 +625,7 @@ struct PrintSheet: View {
         .frame(minWidth: 420, idealWidth: 480, minHeight: 560)
         .task(id: pictureInput) { await loadPictures() }
         .task(id: PreviewInput(input: pictureInput, paper: paper, pictures: pictures.count, ready: canPrint)) {
-            guard !tape, template != .drawerLabels || canPrint else { return }
+            guard !tape, !template.isLabels || canPrint else { return }
             // Debounced: pictures arriving one by one would otherwise re-render the page each time.
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
@@ -573,6 +638,7 @@ struct PrintSheet: View {
         var style: PartArt.Style
         var selectedOnly: Bool
         var tapeDPI: Int?
+        var separator: String
     }
 
     private struct PreviewInput: Hashable {
@@ -583,10 +649,9 @@ struct PrintSheet: View {
     }
 
     private func makeJob() -> PrintJob {
-        var lots = model.rows.map(\.lot)
-        if selectedOnly, hasSelection { lots = lots.filter { model.selection.contains($0.id) } }
-        var job = PrintJob(title: model.document.title, currencyCode: model.document.inventory.currencyCode,
-                           template: template, paper: paper, lots: lots)
+        let included = selectedOnly && hasSelection ? lots.filter { selection.contains($0.id) } : lots
+        var job = PrintJob(title: document.title, currencyCode: document.inventory.currencyCode,
+                           template: template, paper: paper, lots: included, separator: separator, location: location)
         job.pictures = pictures
         job.labelStyle = labelStyle
         job.labelPictures = labelPictures
@@ -597,29 +662,29 @@ struct PrintSheet: View {
         let input = pictureInput
         loadedInput = nil
         preview = nil
-        noParts = false
+        noLabels = false
         labelPictures = [:]
         tapeLabels = []
         var job = makeJob()
         if let dpi = input.tapeDPI {
-            let parts = job.orderedLots
+            let items = job.labels
             var labels: [CGImage] = []
-            for part in parts {
-                let images = await DrawerLabelLayout.pictures(ids: [part.itemID], style: input.style, dots: dpi * 64 / 180)
+            for item in items {
+                let images = await DrawerLabelLayout.pictures(ids: [item.partID].compactMap { $0 }, style: input.style, dots: dpi * 64 / 180)
                 guard !Task.isCancelled else { return }
-                guard let label = BrotherTape.label(part, picture: images[part.itemID], dpi: dpi) else {
-                    printError = String(localized: "Couldn’t render the label for \(part.itemID).")
+                guard let label = BrotherTape.label(item, picture: images.values.first, dpi: dpi) else {
+                    printError = String(localized: "Couldn’t render the label for \(item.id).")
                     return
                 }
                 labels.append(label)
             }
             tapeLabels = labels
-            noParts = labels.isEmpty
-        } else if input.template == .drawerLabels {
+            noLabels = labels.isEmpty
+        } else if input.template.isLabels {
             await job.loadPictures(from: workspace.pictures)
             guard !Task.isCancelled else { return }
             labelPictures = job.labelPictures
-            noParts = job.orderedLots.isEmpty
+            noLabels = job.labels.isEmpty
         } else {
             await LotPictures.load(for: job.lots, from: workspace.pictures) { pictures[$0] = $1 }
         }
