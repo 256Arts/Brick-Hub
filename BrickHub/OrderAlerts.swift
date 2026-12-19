@@ -30,6 +30,7 @@ enum OrderAlerts {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(interval))
                 await check(workspace)
+                await DealAlerts.check()
             }
         }
     }
@@ -80,16 +81,18 @@ enum OrderAlerts {
     #if os(iOS)
     /// Asks for the next background refresh (or cancels it when the setting is off).
     static func scheduleBackgroundRefresh() {
-        guard isEnabled else { return BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: refreshTaskID) }
+        guard isEnabled || DealAlerts.enabled else { return BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: refreshTaskID) }
         let request = BGAppRefreshTaskRequest(identifier: refreshTaskID)
-        request.earliestBeginDate = .now.addingTimeInterval(interval)
+        request.earliestBeginDate = .now.addingTimeInterval(isEnabled ? interval : 3600)
         try? BGTaskScheduler.shared.submit(request)
     }
 
     /// The background app refresh task: schedules the next one, then checks.
     static func backgroundRefresh(_ workspace: Workspace) async {
         scheduleBackgroundRefresh()
-        await check(workspace)
+        async let orders: Void = check(workspace)
+        await DealAlerts.check()
+        await orders
     }
     #endif
 }
@@ -99,6 +102,7 @@ enum OrderAlerts {
 final class NotificationRouter {
     static let shared = NotificationRouter()
     var showsOrders = false
+    var dealID: String?
 }
 
 nonisolated private final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Sendable {
@@ -108,6 +112,16 @@ nonisolated private final class NotificationDelegate: NSObject, UNUserNotificati
         -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        await MainActor.run { NotificationRouter.shared.showsOrders = true }
+        let info = response.notification.request.content.userInfo
+        let id = info["dealID"] as? String
+        let country = info["country"] as? String
+        await MainActor.run {
+            if let id, let country {
+                DealAlerts.shared.country = country
+                NotificationRouter.shared.dealID = id
+            } else {
+                NotificationRouter.shared.showsOrders = true
+            }
+        }
     }
 }

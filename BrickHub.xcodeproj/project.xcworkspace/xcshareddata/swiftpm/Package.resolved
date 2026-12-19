@@ -7,7 +7,7 @@
       "location" : "https://github.com/256Arts/BrickKit",
       "state" : {
         "branch" : "main",
-        "revision" : "26c2625a45ac725097780487be108f4dc06caaf6"
+        "revision" : "292ccc7d4cd8da7d4d459ed5809d01f191bd2b64"
       }
     },
     {
@@ -26,6 +26,15 @@
       "state" : {
         "revision" : "ba8e1d3d7a661a25d324be7697655679f0ddff78",
         "version" : "1.1.1"
+      }
+    },
+    {
+      "identity" : "swiftsoup",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/scinfu/SwiftSoup",
+      "state" : {
+        "revision" : "0f2673d141da653f5a0747525524dbed72dbc4ff",
+        "version" : "2.15.0"
       }
     }
   ],

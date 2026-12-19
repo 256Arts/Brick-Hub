@@ -40,6 +40,9 @@ struct ContentView: View {
                 NotificationRouter.shared.showsOrders = false
                 window.selection = .brickLink(.orders)
             }
+            .onChange(of: NotificationRouter.shared.dealID, initial: true) {
+                if NotificationRouter.shared.dealID != nil { window.selection = .deals }
+            }
             .onAppear { if window.selection == nil { window.selection = storedSelection } }
             .onChange(of: window.selection) { storedSelection = window.selection }
             .onChange(of: scenePhase) {
@@ -141,6 +144,8 @@ private struct DetailView: View {
 
     var body: some View {
         switch selection {
+        case .deals: DealsBrowser()
+        case .scale: MinifigScaleView()
         case nil:
             ContentUnavailableView("No Inventory Selected", systemImage: "square.stack.3d.up",
                                    description: Text("Choose an inventory in the sidebar, or open an inventory file."))

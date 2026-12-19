@@ -53,6 +53,10 @@ struct SidebarView: View {
             } header: {
                 Text("Parts Lists")
             }
+            Section("Tools") {
+                Label("Deals", systemImage: "tag").tag(SidebarItem.deals)
+                Label("Minifig Scale", systemImage: "ruler").tag(SidebarItem.scale)
+            }
         }
         .navigationTitle(Bundle.main.appName)
         .toolbar {
