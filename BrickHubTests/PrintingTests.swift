@@ -8,6 +8,7 @@ struct PrintingTests {
     private func job(_ template: PrintTemplate, lots count: Int) -> PrintJob {
         let lots = (0 ..< count).map { index -> BrickLink.Lot in
             var lot = BrickLink.Lot()
+            lot.reference = .unresolved(.init(itemTypeID: "P", itemID: "\(index)"))
             lot.quantity = index + 1
             lot.price = 0.5
             lot.remarks = index.isMultiple(of: 2) ? "Box \(index)" : ""

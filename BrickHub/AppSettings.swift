@@ -12,6 +12,7 @@ enum AppSettings {
     /// Uploads and finished picks so far; the review request comes on the third.
     static let reviewMoments = "review.moments"
     static let pictureMaxAge = "pictures.maxAgeDays"
+    static let preferLDraw = "pictures.preferLDraw"
     static let mcpEnabled = "mcp.enabled"
     /// Notify about new received orders and badge the app icon (`OrderAlerts`); off until turned on.
     static let newOrderNotifications = "orders.notifications"

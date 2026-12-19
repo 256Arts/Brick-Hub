@@ -100,4 +100,7 @@ or BrickStoreKit; port features from behaviour only. This repo is public: no sec
   `InventoryDetail`/`OrderView` annotate their `InventoryEntity`/`OrderEntity` (`.appEntityIdentifier`, Siri's "this"),
   checked by `OnScreenEntityUITests` (AppIntentsTesting; UI tests run from the Screenshots scheme).
 - One code path across platforms; ask before forking per platform.
-- Out of scope: LDraw 3D rendering, the part scanner, user scripts.
+- Part pictures: `LotPicture` defaults to BrickLink; Settings > Catalog can prefer `PartArt` (offline LDraw projections
+  tinted with the lot color, exact part IDs only). Drawer Labels use the same artwork in 1-bit or grayscale, text if missing.
+  `Scripts/generate-part-art.py` builds `BrickHub/PartArt.bin` offline; no model files or 3D renderer in the app.
+- Out of scope: in-app LDraw 3D rendering, the part scanner, user scripts.

@@ -268,6 +268,7 @@ private struct CatalogSettings: View {
 private struct CatalogSection: View {
     @Environment(Workspace.self) private var workspace
     @AppStorage(AppSettings.pictureMaxAge) private var pictureAge = AppSettings.defaultPictureMaxAge
+    @AppStorage(AppSettings.preferLDraw) private var preferLDraw = false
     @State private var pictureBytes = 0
 
     private var store: CatalogStore { workspace.catalog }
@@ -302,6 +303,15 @@ private struct CatalogSection: View {
                 Text("The catalog is checked for updates every time \(Bundle.main.appName) starts.")
                 if let credit = Backend.catalogCredit { Text(AttributedString(localized: credit)) }
             }
+        }
+
+        Section {
+            Picker("Part Pictures", selection: $preferLDraw) {
+                Text("BrickLink").tag(false)
+                Text("LDraw").tag(true)
+            }
+        } footer: {
+            Text("[LDraw](https://library.ldraw.org/) illustrations use the part’s catalog color. Parts without an illustration still use BrickLink pictures.")
         }
 
         Section {

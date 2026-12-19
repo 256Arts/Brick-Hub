@@ -403,7 +403,13 @@ struct LotPicture: View {
     let item: BrickLink.Item?
     let color: BrickLink.Color?
     @Environment(Workspace.self) private var workspace
+    @AppStorage(AppSettings.preferLDraw) private var preferLDraw = false
     @State private var image: CGImage?
+
+    private struct Request: Equatable {
+        let key: BrickLink.Picture.Key?
+        let tint: BrickLink.RGBA?
+    }
 
     var body: some View {
         ZStack {
@@ -414,20 +420,29 @@ struct LotPicture: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: key) { await load() }
+        .task(id: request) { await load(request) }
     }
 
-    private var key: BrickLink.Picture.Key? {
-        item.flatMap { BrickLink.Picture.Key(item: $0, color: color) }
+    private var request: Request {
+        let key = item.flatMap { BrickLink.Picture.Key(item: $0, color: color) }
+        let selected = color ?? item?.defaultColor
+        return Request(key: key, tint: preferLDraw ? selected?.ldrawColor ?? selected?.rgb : nil)
     }
 
-    private func load() async {
-        guard let key else { image = nil; return }
+    private func load(_ request: Request) async {
+        image = nil
+        guard let key = request.key else { return }
+        if let rgb = request.tint, let render = await PartThumbnails.shared.image(for: key, rgb: rgb) {
+            if !Task.isCancelled { image = render }
+            return
+        }
+        guard !Task.isCancelled else { return }
         let pictures = workspace.pictures
         let cached = await pictures.cachedPicture(for: key)
+        guard !Task.isCancelled else { return }
         image = cached?.makeImage()
         if let cached, await !pictures.isUpdateNeeded(cached) { return }
-        if let picture = try? await pictures.picture(for: key) {
+        if let picture = try? await pictures.picture(for: key), !Task.isCancelled {
             image = picture.makeImage()
         }
     }
