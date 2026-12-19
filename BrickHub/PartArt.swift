@@ -7,7 +7,7 @@ import ImageIO
 /// every catalog color and by both print styles. Never put these in the photo cache.
 nonisolated enum PartArt {
     enum Style: Hashable, Sendable {
-        case monochrome, grayscale, color(BrickLink.RGBA)
+        case monochrome, shaded, grayscale, color(BrickLink.RGBA)
     }
 
     private struct Atlas {
@@ -33,32 +33,33 @@ nonisolated enum PartArt {
 
     private static let atlas = Atlas()
 
-    static func image(id: String, style: Style) -> CGImage? {
+    static func image(id: String, style: Style, dots: Int = 160) -> CGImage? {
         guard let atlas, let range = atlas.ranges[id.lowercased()],
               let source = CGImageSourceCreateWithData(atlas.data.subdata(in: range) as CFData, nil),
               let map = CGImageSourceCreateImageAtIndex(source, 0, nil),
               let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: map.width, height: map.height, bitsPerComponent: 8,
-                                      bytesPerRow: map.width * 4, space: space,
+              let context = CGContext(data: nil, width: dots, height: dots, bitsPerComponent: 8,
+                                      bytesPerRow: dots * 4, space: space,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
               let buffer = context.data else { return nil }
-        context.draw(map, in: CGRect(x: 0, y: 0, width: map.width, height: map.height))
+        context.interpolationQuality = .high
+        context.draw(map, in: CGRect(x: 0, y: 0, width: dots, height: dots))
         let pixels = buffer.assumingMemoryBound(to: UInt8.self)
-        if case .monochrome = style {
-            // Pack the outline channel only. No shaded faces, dithering or gray edge pixels.
-            let stride = (map.width + 7) / 8
-            var bits = Data(repeating: 255, count: stride * map.height)
-            for y in 0 ..< map.height {
-                for x in 0 ..< map.width where pixels[(y * map.width + x) * 4 + 1] >= 110 {
-                    bits[y * stride + x / 8] &= ~(0x80 >> (x % 8))
-                }
+        if style == .monochrome || style == .shaded {
+            // Scale the coverage maps *before* halftoning: one pixel is one print head dot.
+            return OneBitImage.make(width: dots, height: dots, diffuse: style == .shaded) { index in
+                let i = index * 4
+                let ink = Int(pixels[i + 1]), alpha = Int(pixels[i + 3])
+                guard alpha > 0 else { return 255 }
+                guard ink < (dots <= 64 ? 80 : 110) else { return 0 }
+                guard style == .shaded else { return 255 }
+                // Stretch the lighting map to white highlights, pale sides and deep shadows.
+                let light = Int(pixels[i]) * 255 / alpha
+                let tone = min(255, max(45, (light - 100) * 3 / 2 + 55))
+                return 255 - alpha + tone * (alpha - ink) / 255
             }
-            guard let provider = CGDataProvider(data: bits as CFData) else { return nil }
-            return CGImage(width: map.width, height: map.height, bitsPerComponent: 1, bitsPerPixel: 1,
-                           bytesPerRow: stride, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: [],
-                           provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         }
-        for i in stride(from: 0, to: map.width * map.height * 4, by: 4) {
+        for i in stride(from: 0, to: dots * dots * 4, by: 4) {
             let alpha = Int(pixels[i + 3])
             guard alpha > 0 else { continue }
             let light = Int(pixels[i]), ink = Int(pixels[i + 1])
@@ -81,6 +82,38 @@ nonisolated enum PartArt {
             }
         }
         return context.makeImage()
+    }
+}
+
+nonisolated enum OneBitImage {
+    /// Serpentine Floyd–Steinberg. Preserve solid outlines and paper even next to a shaded face.
+    static func make(width: Int, height: Int, diffuse: Bool, tone: (Int) -> Int) -> CGImage? {
+        let rowBytes = (width + 7) / 8
+        var bits = Data(repeating: 255, count: rowBytes * height)
+        var errors = [Int](repeating: 0, count: width + 2)
+        for y in 0 ..< height {
+            var next = [Int](repeating: 0, count: width + 2)
+            let step = y.isMultiple(of: 2) ? 1 : -1
+            for column in 0 ..< width {
+                let x = step == 1 ? column : width - 1 - column
+                let value = tone(y * width + x)
+                let blend = diffuse && value > 0 && value < 255
+                let adjusted = value + (blend ? errors[x + 1] / 16 : 0)
+                if adjusted < 128 { bits[y * rowBytes + x / 8] &= ~(0x80 >> (x % 8)) }
+                if blend {
+                    let error = adjusted - (adjusted < 128 ? 0 : 255)
+                    errors[x + 1 + step] += 7 * error
+                    next[x + 1 - step] += 3 * error
+                    next[x + 1] += 5 * error
+                    next[x + 1 + step] += error
+                }
+            }
+            errors = next
+        }
+        guard let provider = CGDataProvider(data: bits as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 1, bitsPerPixel: 1,
+                       bytesPerRow: rowBytes, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: [],
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 }
 

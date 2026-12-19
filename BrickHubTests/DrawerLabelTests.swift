@@ -20,14 +20,37 @@ struct DrawerLabelTests {
         #expect(job.orderedLots.map(\.itemID) == ["3023", "3001"])
     }
 
-    @Test(arguments: [PartArt.Style.monochrome, .grayscale])
+    @Test(arguments: [180, 360])
+    func tapeUsesNativeDotsAndOnePagePerLabel(_ dpi: Int) throws {
+        let dots = dpi * 64 / 180
+        let outline = try #require(PartArt.image(id: "3001", style: .monochrome, dots: dots))
+        let shaded = try #require(PartArt.image(id: "3001", style: .shaded, dots: dots))
+        let lines = try #require(outline.dataProvider?.data) as Data
+        let ink = try #require(shaded.dataProvider?.data) as Data
+        #expect(shaded.bitsPerPixel == 1)
+        #expect(zip(lines, ink).allSatisfy { ($0 & $1) == $1 })
+        #expect(lines != ink)
+        let label = try #require(BrotherTape.label(part("3001"), picture: shaded, dpi: dpi))
+        #expect(label.width == 5 * dots)
+        #expect(label.height == dots)
+        #expect(label.bitsPerPixel == 1)
+        let pdf = try #require(PDFDocument(data: BrotherTape.pdf([label, label])))
+        #expect(pdf.pageCount == 2)
+        let size = try #require(pdf.page(at: 0)?.bounds(for: .mediaBox).size)
+        #expect(abs(size.width * 25.4 / 72 - 50) < 0.01)
+        #expect(abs(size.height * 25.4 / 72 - 12) < 0.01)
+        let file = try BrotherLabelFile.data(images: [label])
+        #expect(!file.isEmpty)
+    }
+
+    @Test(arguments: [PartArt.Style.monochrome, .shaded, .grayscale])
     func printsBundledArtwork(_ style: PartArt.Style) async throws {
         var job = PrintJob(title: "", currencyCode: "USD", template: .drawerLabels, paper: .a4,
                            lots: [part("3001")], labelStyle: style)
         let textOnly = job.pdfData()
         job.labelPictures = await DrawerLabelLayout.pictures(ids: ["3001"], style: style)
         let image = try #require(job.labelPictures["3001"])
-        #expect(image.bitsPerPixel == (style == .monochrome ? 1 : 32))
+        #expect(image.bitsPerPixel == (style == .grayscale ? 32 : 1))
         let data = job.pdfData()
         #expect(data.count > textOnly.count)
         let page = try #require(PDFDocument(data: data)?.page(at: 0))

@@ -382,18 +382,27 @@ private struct PickRow: View {
 
 @MainActor
 enum PDFPrinter {
-    static func print(_ data: Data, jobName: String, actualSize: Bool = false) {
+    static func print(_ data: Data, jobName: String, actualSize: Bool = false, tape: Bool = false) {
         #if os(macOS)
         guard let document = PDFDocument(data: data) else { return }
         let info = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()
-        let operation = document.printOperation(for: info, scalingMode: actualSize ? .pageScaleNone : .pageScaleToFit, autoRotate: true)
+        if tape {
+            info.paperSize = DrawerLabelLayout.size
+            info.orientation = .landscape
+            info.scalingFactor = 1
+            info.leftMargin = 0
+            info.rightMargin = 0
+            info.topMargin = 0
+            info.bottomMargin = 0
+        }
+        let operation = document.printOperation(for: info, scalingMode: actualSize ? .pageScaleNone : .pageScaleToFit, autoRotate: !tape)
         operation?.jobTitle = jobName
         operation?.run()
         #else
         let controller = UIPrintInteractionController.shared
         let info = UIPrintInfo(dictionary: nil)
         info.jobName = jobName
-        info.outputType = .general
+        info.outputType = tape ? .grayscale : .general
         controller.printInfo = info
         controller.printingItem = data
         controller.present(animated: true)
@@ -401,9 +410,9 @@ enum PDFPrinter {
     }
 }
 
-/// A PDF for `fileExporter`.
-nonisolated struct PDFFile: FileDocument {
-    static let readableContentTypes: [UTType] = [.pdf]
+nonisolated struct PrintFile: FileDocument {
+    static let lbx = UTType(filenameExtension: "lbx") ?? .data
+    static let readableContentTypes: [UTType] = [.pdf, lbx]
     var data: Data
 
     init(data: Data) { self.data = data }
@@ -434,11 +443,16 @@ struct PrintSheet: View {
     @State private var noParts = false
     @State private var preview: CGImage?
     @State private var pictures: [BrickLink.Picture.Key: CGImage] = [:]
-    @State private var exportFile: PDFFile?
+    @State private var exportFile: PrintFile?
+    @State private var useTape = false
+    @State private var dpi = 180
+    @State private var tapeLabels: [CGImage] = []
+    @State private var printError: String?
 
     private var hasSelection: Bool { !model.selection.isEmpty }
+    private var tape: Bool { template == .drawerLabels && useTape }
     private var pictureInput: PictureInput {
-        PictureInput(template: template, style: labelStyle, selectedOnly: selectedOnly)
+        PictureInput(template: template, style: labelStyle, selectedOnly: selectedOnly, tapeDPI: tape ? dpi : nil)
     }
     private var canPrint: Bool { loadedInput == pictureInput && !noParts }
 
@@ -451,19 +465,34 @@ struct PrintSheet: View {
                         Text(PrintTemplate.drawerLabels.title).tag(PrintTemplate.drawerLabels)
                     }
                     if template == .drawerLabels {
+                        Picker("Media", selection: $useTape) {
+                            Text("Label Sheets").tag(false)
+                            Text("Brother P-touch · 12 mm").tag(true)
+                        }
+                        .onChange(of: useTape) { if useTape { labelStyle = .shaded } }
                         Picker("Artwork", selection: $labelStyle) {
-                            Text("Black & White").tag(PartArt.Style.monochrome)
-                            Text("Grayscale").tag(PartArt.Style.grayscale)
+                            Text("Black & White · Outlines").tag(PartArt.Style.monochrome)
+                            Text("Black & White · Shaded").tag(PartArt.Style.shaded)
+                            if !tape { Text("Grayscale").tag(PartArt.Style.grayscale) }
                         }
                     }
-                    Picker("Paper", selection: $paper) {
-                        ForEach(PaperSize.allCases) { Text($0.title).tag($0) }
+                    if tape {
+                        Picker("Printer Resolution", selection: $dpi) {
+                            Text("180 dpi").tag(180)
+                            Text("360 dpi").tag(360)
+                        }
+                    } else {
+                        Picker("Paper", selection: $paper) {
+                            ForEach(PaperSize.allCases) { Text($0.title).tag($0) }
+                        }
                     }
                     if hasSelection {
                         Toggle("Selected Lots Only", isOn: $selectedOnly)
                     }
                 } footer: {
-                    if template == .drawerLabels {
+                    if tape {
+                        Text("Choose 12 mm tape and print at actual size, or open the exported .lbx file in Brother P-touch Editor on a Mac or PC. Each part gets a separate 50 mm label.")
+                    } else if template == .drawerLabels {
                         Text("One 50 × 12 mm label per unique part, regardless of color. Print at actual size.")
                     }
                 }
@@ -471,7 +500,13 @@ struct PrintSheet: View {
                     ZStack {
                         if noParts, loadedInput == pictureInput {
                             Text("No parts to label.")
-                        } else if let preview {
+                        } else if tape, canPrint, let first = tapeLabels.first {
+                            VStack {
+                                Image(decorative: first, scale: 1).resizable().interpolation(.none).scaledToFit()
+                                    .padding(8).background(.white)
+                                Text("^[\(tapeLabels.count) label](inflect: true)")
+                            }
+                        } else if !tape, let preview {
                             Image(decorative: preview, scale: 2)
                                 .resizable()
                                 .scaledToFit()
@@ -492,27 +527,40 @@ struct PrintSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Export PDF…", systemImage: "square.and.arrow.up") { exportFile = PDFFile(data: makeJob().pdfData()) }
+                    Button(tape ? "Export P-touch…" : "Export PDF…", systemImage: "square.and.arrow.up") {
+                        do {
+                            exportFile = try PrintFile(data: tape ? BrotherLabelFile.data(images: tapeLabels) : makeJob().pdfData())
+                        } catch { printError = error.localizedDescription }
+                    }
                         .disabled(!canPrint)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Print…", systemImage: "printer") {
                         let job = makeJob()
-                        PDFPrinter.print(job.pdfData(), jobName: job.title, actualSize: template == .drawerLabels)
+                        PDFPrinter.print(tape ? BrotherTape.pdf(tapeLabels) : job.pdfData(), jobName: job.title,
+                                         actualSize: template == .drawerLabels, tape: tape)
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canPrint)
                 }
             }
             .fileExporter(isPresented: Binding { exportFile != nil } set: { if !$0 { exportFile = nil } },
-                          document: exportFile, contentType: .pdf, defaultFilename: model.document.title) { result in
-                if case .success = result { dismiss() }
+                          document: exportFile, contentType: tape ? PrintFile.lbx : .pdf, defaultFilename: model.document.title) { result in
+                switch result {
+                case .success: dismiss()
+                case .failure(let error): printError = error.localizedDescription
+                }
+            }
+            .alert("Couldn’t Prepare Print Job", isPresented: Binding { printError != nil } set: { if !$0 { printError = nil } }) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(printError ?? "")
             }
         }
         .frame(minWidth: 420, idealWidth: 480, minHeight: 560)
         .task(id: pictureInput) { await loadPictures() }
         .task(id: PreviewInput(input: pictureInput, paper: paper, pictures: pictures.count, ready: canPrint)) {
-            guard template != .drawerLabels || canPrint else { return }
+            guard !tape, template != .drawerLabels || canPrint else { return }
             // Debounced: pictures arriving one by one would otherwise re-render the page each time.
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
@@ -524,6 +572,7 @@ struct PrintSheet: View {
         var template: PrintTemplate
         var style: PartArt.Style
         var selectedOnly: Bool
+        var tapeDPI: Int?
     }
 
     private struct PreviewInput: Hashable {
@@ -550,8 +599,23 @@ struct PrintSheet: View {
         preview = nil
         noParts = false
         labelPictures = [:]
+        tapeLabels = []
         var job = makeJob()
-        if input.template == .drawerLabels {
+        if let dpi = input.tapeDPI {
+            let parts = job.orderedLots
+            var labels: [CGImage] = []
+            for part in parts {
+                let images = await DrawerLabelLayout.pictures(ids: [part.itemID], style: input.style, dots: dpi * 64 / 180)
+                guard !Task.isCancelled else { return }
+                guard let label = BrotherTape.label(part, picture: images[part.itemID], dpi: dpi) else {
+                    printError = String(localized: "Couldn’t render the label for \(part.itemID).")
+                    return
+                }
+                labels.append(label)
+            }
+            tapeLabels = labels
+            noParts = labels.isEmpty
+        } else if input.template == .drawerLabels {
             await job.loadPictures(from: workspace.pictures)
             guard !Task.isCancelled else { return }
             labelPictures = job.labelPictures
