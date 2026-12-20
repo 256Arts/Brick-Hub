@@ -7,7 +7,7 @@ struct SidebarView: View {
     @State private var pendingDelete: InventoryID?
     @State private var showsAccount = false
     @State private var showsBrickOwl = false
-    @State private var collections: Set<InventoryID> = []
+    let collections: Set<InventoryID>
 
     private func available(_ sections: [BrickLinkSection]) -> [BrickLinkSection] {
         sections.filter { workspace.account.features.contains($0.requiredFeature) }
@@ -15,10 +15,15 @@ struct SidebarView: View {
 
     var body: some View {
         let entries = libraryEntries
-        let (collectionEntries, otherEntries) = (entries.filter(isCollection), entries.filter { !isCollection($0) })
+        let collectionEntries = entries.filter { collections.contains($0.id) }
+        let otherEntries = entries.filter { !collections.contains($0.id) }
         List(selection: $window.selection) {
             Section("Collections") {
                 files(collectionEntries, collection: true)
+                if !collectionEntries.isEmpty {
+                    Label("Locations", systemImage: BrickLinkSection.locations.systemImage)
+                        .tag(SidebarItem.collectionLocations)
+                }
             }
             if workspace.account.isSignedIn {
                 Section("My BrickLink Store") { rows(available(BrickLinkSection.store)) }
@@ -51,10 +56,6 @@ struct SidebarView: View {
             }
         }
         .navigationTitle(Bundle.main.appName)
-        .task(id: workspace.library.items) {
-            let ids = await workspace.localCollections()
-            if !Task.isCancelled { collections = Set(ids) }
-        }
         .sheet(isPresented: $showsBrickOwl) { BrickOwlCollectionSheet() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -129,13 +130,6 @@ struct SidebarView: View {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    private func isCollection(_ entry: LibraryEntry) -> Bool {
-        if let document = workspace.openDocument(for: entry.id), document.state == .ready {
-            return document.purpose == .collection
-        }
-        return collections.contains(entry.id)
-    }
-
     @ViewBuilder
     private func files(_ entries: [LibraryEntry], collection: Bool) -> some View {
         ForEach(entries) { entry in
@@ -151,12 +145,6 @@ struct SidebarView: View {
                     .tag(SidebarItem.inventory(.recent(file.id)))
                     .contextMenu { menu(for: .recent(file.id)) }
                     .swipeActions { removeButton(file.id) }
-            }
-            if collection {
-                Label("Locations", systemImage: BrickLinkSection.locations.systemImage)
-                    .padding(.leading, 16)
-                    .accessibilityLabel(Text("Locations in \(entry.name)"))
-                    .tag(SidebarItem.collectionLocations(entry.id))
             }
         }
     }

@@ -1,5 +1,6 @@
 import BrickWorkspace
 import Foundation
+import SwiftUI
 import Testing
 @testable import BrickHub
 
@@ -47,6 +48,30 @@ struct StoreLocationTests {
         lot.remarks = remarks
         lot.quantity = quantity
         return lot
+    }
+
+    @Test func sharedCollectionLocationsUseTheLocationColumn() {
+        let window = WindowModel()
+        window.selection = SidebarItem(rawValue: SidebarItem.collectionLocations.rawValue)
+        #expect(window.selection == .collectionLocations)
+        #expect(window.selection?.listSection == .locations)
+        #expect(window.compactColumn == .content)
+        window.selectedLocation = "A1"
+        #expect(window.compactColumn == .detail)
+        window.selection = .brickLink(.locations)
+        #expect(window.selectedLocation == nil)
+    }
+
+    @Test func sharedCollectionLocationsCombineCountsAndPrintOnce() {
+        let collections = [[lot("A, 1", quantity: 3), lot("", quantity: 2)],
+                           [lot("A, 1", quantity: 4), lot(" ", quantity: 6)]]
+        let locations = StoreLocation.all(in: collections.joined(), purpose: .collection, separator: ", ")
+        #expect(locations.count == 2)
+        #expect(locations.first { $0.name == "A, 1" }?.quantity == 7)
+        #expect(locations.first { $0.name.isEmpty }?.quantity == 8)
+        let job = PrintJob(title: "", currencyCode: "USD", template: .locationLabels, paper: .a4,
+                           lots: Array(collections.joined()), purpose: .collection)
+        #expect(job.labels.map(\.id) == ["A, 1"])
     }
 
     @Test func countsLotsAndQuantityPerLocation() {

@@ -499,7 +499,9 @@ nonisolated struct PrintFile: FileDocument {
 
 /// Chooses the paper, previews the first page, then prints or exports a PDF.
 struct PrintSheet: View {
-    private let document: InventoryDocument
+    private let title: String
+    private let currencyCode: String
+    private let purpose: BrickLink.InventoryPurpose
     private let lots: [BrickLink.Lot]
     private let selection: Set<BrickLink.Lot.ID>
     private let location: String?
@@ -524,7 +526,9 @@ struct PrintSheet: View {
     @State private var printer = PDFPrinter()
 
     init(model: InventoryViewModel) {
-        document = model.document
+        title = model.document.title
+        currencyCode = model.document.inventory.currencyCode
+        purpose = model.document.purpose
         lots = model.rows.map(\.lot)
         selection = model.selection
         location = model.location
@@ -532,9 +536,11 @@ struct PrintSheet: View {
         _template = State(initialValue: .classicList)
     }
 
-    init(locationsIn document: InventoryDocument, only location: String?) {
-        self.document = document
-        lots = document.inventory.lots
+    init(locationsIn documents: [InventoryDocument], only location: String?) {
+        title = documents.count == 1 ? documents[0].title : String(localized: "Locations")
+        currencyCode = documents.first?.inventory.currencyCode ?? ""
+        purpose = documents.first?.purpose ?? .collection
+        lots = documents.flatMap { $0.inventory.lots }
         selection = []
         self.location = location
         locationsOnly = true
@@ -656,7 +662,7 @@ struct PrintSheet: View {
                 }
             }
             .fileExporter(isPresented: Binding { exportFile != nil } set: { if !$0 { exportFile = nil } },
-                          document: exportFile, contentType: tape ? PrintFile.lbx : .pdf, defaultFilename: document.title) { result in
+                          document: exportFile, contentType: tape ? PrintFile.lbx : .pdf, defaultFilename: title) { result in
                 switch result {
                 case .success: dismiss()
                 case .failure(let error): printError = error.localizedDescription
@@ -696,8 +702,8 @@ struct PrintSheet: View {
 
     private func makeJob() -> PrintJob {
         let included = selectedOnly && hasSelection ? lots.filter { selection.contains($0.id) } : lots
-        var job = PrintJob(title: document.title, currencyCode: document.inventory.currencyCode,
-                           template: template, paper: paper, lots: included, purpose: document.purpose,
+        var job = PrintJob(title: title, currencyCode: currencyCode,
+                           template: template, paper: paper, lots: included, purpose: purpose,
                            separator: separator, location: location)
         job.pictures = pictures
         job.labelStyle = labelStyle

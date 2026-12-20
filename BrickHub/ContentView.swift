@@ -10,10 +10,25 @@ struct ContentView: View {
     @State private var window = WindowModel()
     @SceneStorage("selection") private var storedSelection: SidebarItem?
     @SceneStorage("locations.shelves") private var shelves = false
+    @State private var discoveredCollections: Set<InventoryID> = []
+
+    private var collectionIDs: [InventoryID] {
+        let ids = workspace.library.items.map(\.id) + workspace.recents.entries.map { InventoryID.recent($0.id) }
+        return ids.filter { id in
+            if let document = workspace.openDocument(for: id), document.state == .ready {
+                return document.purpose == .collection
+            }
+            return discoveredCollections.contains(id)
+        }
+    }
 
     var body: some View {
         splitView
             .inventoryScene(window)
+            .task(id: workspace.library.items) {
+                let ids = await workspace.localCollections()
+                if !Task.isCancelled { discoveredCollections = Set(ids) }
+            }
             .focusedSceneValue(\.sceneUndoManager, sceneUndoManager)
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             .task {
@@ -59,9 +74,13 @@ struct ContentView: View {
     /// Order, cart, wanted list and location sections are three columns — sidebar, list, selection — everything else two.
     @ViewBuilder
     private var splitView: some View {
-        if workspace.account.isSignedIn, let section = window.selection?.listSection, section != .locations || !shelves {
+        let personal = window.selection == .collectionLocations
+        let ids = collectionIDs
+        let collections = personal ? ids.compactMap { workspace.document(for: $0) } : nil
+        let canBrowse = personal || workspace.account.isSignedIn
+        if canBrowse, let section = window.selection?.listSection, section != .locations || !shelves {
             NavigationSplitView(preferredCompactColumn: $window.compactColumn) {
-                SidebarView(window: window)
+                SidebarView(window: window, collections: Set(ids))
                     .navigationSplitViewColumnWidth(min: 240, ideal: 260, max: 400)
             } content: {
                 Group {
@@ -69,16 +88,16 @@ struct ContentView: View {
                     case .orders: OrdersView(kind: .received, window: window)
                     case .placedOrders: OrdersView(kind: .placed, window: window)
                     case .carts: CartsView(window: window)
-                    case .locations: LocationsView(window: window, shelves: $shelves)
+                    case .locations: LocationsView(window: window, shelves: $shelves, collections: collections)
                     case .wantedLists: WantedListsView(window: window)
                     case .storeInventory, .analytics: EmptyView() // No list column.
                     }
                 }
-                .id(section)
+                .id(window.selection)
                 .navigationSplitViewColumnWidth(min: 280, ideal: 340, max: 480)
             } detail: {
                 if section == .locations {
-                    LocationDetail(location: window.selectedLocation)
+                    LocationDetail(location: window.selectedLocation, collections: collections)
                         .id(window.selectedLocation)
                 } else {
                     SourceDetail(section: section, source: window.selectedSource)
@@ -91,16 +110,17 @@ struct ContentView: View {
             } set: {
                 window.compactColumn = $0
             }) {
-                SidebarView(window: window)
+                SidebarView(window: window, collections: Set(ids))
                     .navigationSplitViewColumnWidth(min: 240, ideal: 260, max: 400)
             } detail: {
-                if workspace.account.isSignedIn, window.selection?.listSection == .locations, shelves {
+                if canBrowse, window.selection?.listSection == .locations, shelves {
                     NavigationStack {
-                        LocationsView(window: window, shelves: $shelves)
+                        LocationsView(window: window, shelves: $shelves, collections: collections)
                             .navigationDestination(for: ShelfDestination.self) { destination in
-                                LocationDetail(location: destination.name)
+                                LocationDetail(location: destination.name, collections: collections)
                             }
                     }
+                    .id(window.selection)
                 } else {
                     DetailView(selection: window.selection)
                 }
@@ -139,12 +159,33 @@ private struct SourceDetail: View {
     }
 }
 
-/// A store location's lots: the store inventory's lot table, narrowed to that location.
+/// Keep edits, currency and undo scoped to the owning inventory, even at a shared address.
 private struct LocationDetail: View {
     let location: String?
+    let collections: [InventoryDocument]?
+    @State private var selectedID: InventoryID?
 
     var body: some View {
-        if let location {
+        if let location, let collections {
+            let matches = collections.filter { document in
+                document.state == .ready && document.inventory.lots.contains { $0.collectionLocation == location }
+            }
+            if let current = matches.first(where: { $0.id == selectedID }) ?? matches.first {
+                InventoryDetail(id: current.id, location: location)
+                    .id(current.id)
+                    .safeAreaInset(edge: .top) {
+                        if matches.count > 1 {
+                            Picker("Collection", selection: Binding(get: { current.id }, set: { selectedID = $0 })) {
+                                ForEach(matches, id: \.id) { Text($0.title).tag($0.id) }
+                            }
+                            .pickerStyle(.menu)
+                            .padding(.vertical, 6)
+                        }
+                    }
+            } else {
+                ContentUnavailableView("No Lots", systemImage: BrickLinkSection.locations.systemImage)
+            }
+        } else if let location {
             InventoryDetail(id: .brickLink(.store), location: location)
         } else {
             ContentUnavailableView("No Location Selected", systemImage: BrickLinkSection.locations.systemImage)
@@ -169,9 +210,7 @@ private struct DetailView: View {
         case let .inventory(id):
             NavigationStack { InventoryDetail(id: id) }
                 .id(id)
-        case let .collectionLocations(id):
-            NavigationStack { CollectionLocationsView(id: id) }
-                .id(SidebarItem.collectionLocations(id))
+        case .collectionLocations: EmptyView() // Handled by the split view.
         }
     }
 }
