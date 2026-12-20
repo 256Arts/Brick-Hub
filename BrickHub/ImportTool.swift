@@ -22,8 +22,8 @@ struct ImportRequest: Identifiable {
 /// Adds lots from a CSV/TSV file or pasted text, with a column mapping (`CsvImportDialog`).
 struct ImportTool: View {
     let request: ImportRequest
-    @Environment(Workspace.self) private var workspace
-    @Environment(WindowModel.self) private var window
+    let workspace: Workspace
+    let window: WindowModel
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var source: LocalizedStringKey?

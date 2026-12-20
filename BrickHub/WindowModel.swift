@@ -233,7 +233,7 @@ private struct InventorySceneModifier: ViewModifier {
                     window.error = .init(title: "Couldn’t Export", message: error.localizedDescription)
                 }
             }
-            .sheet(item: $window.importRequest) { ImportTool(request: $0) }
+            .sheet(item: $window.importRequest) { ImportTool(request: $0, workspace: workspace, window: window) }
             .sheet(isPresented: $window.isSigningIn) { SignInView() }
             .alert(window.error.map { String(localized: $0.title) } ?? "", item: $window.error) { _ in
                 Button("OK", role: .cancel) {}
