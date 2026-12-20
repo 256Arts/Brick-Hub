@@ -110,9 +110,6 @@ struct InventoryView: View {
                         } actions: {
                             Button("Show All Lots") { model.subset = nil }
                         }
-                    } else if model.rows.isEmpty, model.collectionType != nil, model.filters.isEmpty, model.locations.isEmpty {
-                        ContentUnavailableView("No Items of This Type", systemImage: InventoryPurpose.collection.systemImage,
-                                               description: Text("Choose All Items to see the other lots in this collection."))
                     } else if model.rows.isEmpty, model.isFiltered {
                         ContentUnavailableView.search
                     } else if model.rows.isEmpty, model.location != nil {
@@ -121,10 +118,7 @@ struct InventoryView: View {
                     }
                 }
                 .safeAreaBar(edge: .top) {
-                    VStack(spacing: 0) {
-                        if document.purpose == .collection { CollectionBrowser(model: model) }
-                        ScopeBar(model: model)
-                    }
+                    ScopeBar(model: model)
                 }
                 .searchable(text: $model.searchText, tokens: $model.tokens, prompt: Text("Filter")) { token in
                     Text(token.label)

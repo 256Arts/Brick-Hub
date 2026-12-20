@@ -177,29 +177,6 @@ struct PurposeStatisticsText: View {
     }
 }
 
-struct CollectionBrowser: View {
-    @Bindable var model: InventoryViewModel
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            picker.pickerStyle(.segmented).fixedSize()
-            picker.pickerStyle(.menu)
-        }
-        .padding(.horizontal)
-        .padding(.vertical, 6)
-    }
-
-    private var picker: some View {
-        Picker("Collection", selection: $model.collectionType) {
-            Text("All Items").tag(Character?.none)
-            Text("Sets").tag(Character("S"))
-            Text("Minifigures").tag(Character("M"))
-            Text("Loose Parts").tag(Character("P"))
-        }
-        .labelsHidden()
-    }
-}
-
 // MARK: - Cells
 
 /// The have quantity, with a checkmark once it covers the quantity.
