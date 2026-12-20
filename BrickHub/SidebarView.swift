@@ -18,14 +18,6 @@ struct SidebarView: View {
         List(selection: $window.selection) {
             Section("Collections") {
                 files(entries.filter { collections.contains($0.id) }, collection: true)
-                Button("New Collection", systemImage: "archivebox") {
-                    window.newInventory(in: workspace, named: String(localized: "My Collection"))
-                }.selectionDisabled()
-                Button("Import Collection…", systemImage: "square.and.arrow.down") {
-                    window.importRequest = ImportRequest(destination: .newCollection)
-                }.selectionDisabled()
-                Button("Brick Owl…", systemImage: "link") { showsBrickOwl = true }
-                    .selectionDisabled()
             }
             if workspace.account.isSignedIn {
                 Section("My BrickLink Store") { rows(available(BrickLinkSection.store)) }
@@ -66,6 +58,14 @@ struct SidebarView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis") {
+                    Button("New Collection", systemImage: "archivebox") {
+                        window.newInventory(in: workspace, named: String(localized: "My Collection"))
+                    }
+                    Button("Import Collection…", systemImage: "square.and.arrow.down") {
+                        window.importRequest = ImportRequest(destination: .newCollection)
+                    }
+                    Button("Import from Brick Owl…", systemImage: "link") { showsBrickOwl = true }
+                    Divider()
                     Button("Minifig Scale", systemImage: "ruler") {
                         window.selection = .scale
                         window.compactColumn = .detail

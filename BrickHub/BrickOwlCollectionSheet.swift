@@ -6,16 +6,12 @@ struct BrickOwlCollectionSheet: View {
     @Environment(WindowModel.self) private var window: WindowModel?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
-    @State private var tables: [BrickOwlTable] = []
-    @State private var tableID: UUID?
-    @State private var mapping = BrickOwlTable.Mapping()
+    @State private var collection: BrickOwlCollection?
     @State private var preview: BrickOwlPreview?
     @State private var selected: Set<UUID> = []
     @State private var preparing = false
     @State private var saving = false
     @State private var failure: String?
-
-    private var table: BrickOwlTable? { tables.first { $0.id == tableID } }
 
     var body: some View {
         NavigationStack {
@@ -23,17 +19,13 @@ struct BrickOwlCollectionSheet: View {
                 if let preview {
                     OwlSelection(preview: preview, selected: $selected)
                 } else {
-                    OwlAccount(connection: workspace.brickOwl, tables: $tables, tableID: $tableID, failure: $failure)
-                    if tables.count > 1 {
-                        Picker("Table", selection: $tableID) {
-                            Text("Choose a Table").tag(nil as UUID?)
-                            ForEach(tables) { table in Text("\(table.name) (\(table.count))").tag(table.id) }
+                    OwlAccount(connection: workspace.brickOwl, collection: $collection, failure: $failure)
+                    if let collection {
+                        if collection.count == 0 {
+                            Text("Your Brick Owl collection is empty.")
+                        } else {
+                            Text("^[\(collection.count) lot](inflect: true) ready to preview")
                         }
-                    }
-                    if let table, table.count == 0 {
-                        Text("No rows in this table.")
-                    } else if let table {
-                        OwlColumns(columns: table.columns, mapping: $mapping)
                     }
                     if preparing { ProgressView("Matching Items…") }
                 }
@@ -57,9 +49,9 @@ struct BrickOwlCollectionSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     if let preview {
                         Button("Save Copy") { save(preview) }.disabled(saving || selected.isEmpty)
-                    } else if table != nil {
+                    } else if let collection, collection.count > 0 {
                         Button("Preview") { preparing = true }
-                            .disabled(!mapping.isComplete || preparing || workspace.brickOwl.isRefreshing)
+                            .disabled(preparing || workspace.brickOwl.isRefreshing)
                     }
                 }
             }
@@ -67,17 +59,15 @@ struct BrickOwlCollectionSheet: View {
         .frame(minWidth: 320, idealWidth: 540, minHeight: 420, idealHeight: 620)
         .interactiveDismissDisabled(saving)
         .onChange(of: workspace.brickOwl.revision) {
-            tables = []
-            tableID = nil
+            collection = nil
             clearPreview()
             if workspace.brickOwl.isConnected { failure = String(localized: "Couldn’t remove the key from Keychain. Try disconnecting again.") }
         }
-        .onChange(of: tableID) { mapping = .init() }
         .task(id: preparing) {
-            guard preparing, let table else { return }
+            guard preparing, let collection else { return }
             defer { preparing = false }
             do {
-                let result = try await table.preview(mapping, catalog: await workspace.loadedCatalog())
+                let result = try await collection.preview(catalog: await workspace.loadedCatalog())
                 try Task.checkCancellation()
                 failure = nil
                 preview = result
@@ -118,8 +108,7 @@ struct BrickOwlCollectionSheet: View {
 
 private struct OwlAccount: View {
     let connection: BrickOwlConnection
-    @Binding var tables: [BrickOwlTable]
-    @Binding var tableID: UUID?
+    @Binding var collection: BrickOwlCollection?
     @Binding var failure: String?
     @State private var key = ""
     @State private var requested = false
@@ -157,44 +146,10 @@ private struct OwlAccount: View {
             key = ""
             failure = nil
             do {
-                let updated = try await connection.refresh(connectingWith: offered)
-                tables = updated
-                tableID = updated.count == 1 ? updated.first?.id : nil
+                collection = try await connection.refresh(connectingWith: offered)
             } catch {
                 if !Task.isCancelled { failure = owlMessage(error) }
             }
-        }
-    }
-}
-
-private struct OwlColumns: View {
-    let columns: [String]
-    @Binding var mapping: BrickOwlTable.Mapping
-
-    var body: some View {
-        Section {
-            OwlField(title: "Brick Owl ID (BOID)", columns: columns, field: $mapping.boid)
-            OwlField(title: "Quantity", columns: columns, field: $mapping.quantity)
-            OwlField(title: "Brick Owl Color ID", columns: columns, field: $mapping.color, optional: true)
-            OwlField(title: "Condition Code", columns: columns, field: $mapping.condition, optional: true)
-        } header: {
-            Text("Match Fields")
-        } footer: {
-            Text("Brick Owl doesn’t document the response fields. Choose a different column for each value. Use the item’s BOID, not the lot ID. Leave color blank if it’s already part of the BOID. Unrecognized conditions stay unspecified.")
-        }
-    }
-}
-
-private struct OwlField: View {
-    let title: LocalizedStringKey
-    let columns: [String]
-    @Binding var field: String?
-    var optional = false
-
-    var body: some View {
-        Picker(title, selection: $field) {
-            if optional { Text("None").tag(nil as String?) } else { Text("Choose a Field").tag(nil as String?) }
-            ForEach(columns, id: \.self) { column in Text(column).tag(column) }
         }
     }
 }
@@ -248,10 +203,10 @@ private func owlMessage(_ error: any Error) -> String {
     switch error as? BrickOwlClient.Failure {
     case .accessDenied: String(localized: "Check the API key and its collection access. Disconnect to change a saved key.")
     case .throttled: String(localized: "Too many requests. Wait before refreshing again.")
-    case .unsupportedResponse: String(localized: "Unsupported collection format. Expected a JSON array of records or named arrays with at least two scalar fields.")
+    case .unsupportedResponse: String(localized: "Brick Owl returned an unsupported collection format.")
     case .tooLarge: String(localized: "The collection is too large to preview safely.")
-    case .invalidMapping: String(localized: "Choose different fields for the BOID, quantity and any optional values.")
-    case .invalidRow(let number): String(localized: "Check your field choices. Row \(number) needs a numeric BOID, a positive whole quantity and a numeric color ID if supplied.")
+    case .invalidSelection: String(localized: "Select at least one lot from this preview.")
+    case .invalidRow(let number): String(localized: "Brick Owl returned invalid data for lot \(number).")
     case .unavailable: String(localized: "Couldn’t refresh the collection. Check your connection and try again.")
     case nil: String(localized: "Couldn’t access the Brick Owl key in Keychain.")
     }
