@@ -7,7 +7,7 @@
       "location" : "https://github.com/256Arts/BrickKit",
       "state" : {
         "branch" : "main",
-        "revision" : "7f5b8d5c855df956f88c1dfed876e753f4d6238e"
+        "revision" : "1132d221555a13a55d136c57d81db891f879773d"
       }
     },
     {
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/256Arts/PriceHistoryKit",
       "state" : {
-        "revision" : "ba8e1d3d7a661a25d324be7697655679f0ddff78",
-        "version" : "1.1.1"
+        "revision" : "049af8aaffa6a9379f94f86a3ca27b020b4f5091",
+        "version" : "1.1.2"
       }
     },
     {
