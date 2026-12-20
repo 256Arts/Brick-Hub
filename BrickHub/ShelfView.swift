@@ -5,17 +5,41 @@ struct ShelfDestination: Hashable {
     let name: String
 }
 
+/// Only affects the shelf map. Split View still gives access to all remarks.
+struct ShelfDisplay: Codable {
+    var paged = false
+    var overrides: [String: Bool] = [:]
+
+    func includes(_ name: String) -> Bool {
+        if let choice = overrides[name] { return choice }
+        guard !name.isEmpty, !name.contains(where: \.isWhitespace) else { return false }
+        return name.contains(where: \.isNumber) || name.allSatisfy(\.isUppercase)
+            || (name.count == 1 && name.first?.isLetter == true)
+    }
+}
+
 struct ShelfSettings: View {
     let names: [String]
     @State var draft: BrickLink.ShelfLayout
-    let save: (BrickLink.ShelfLayout) -> Void
+    @State var display: ShelfDisplay
+    let save: (BrickLink.ShelfLayout, ShelfDisplay) -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let addresses = names.map(draft.segments)
+        let included = names.filter(display.includes)
+        let addresses = included.map(draft.segments)
         let depth = addresses.map(\.count).max() ?? 0
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink {
+                        ShelfNamePicker(names: names, display: $display)
+                    } label: {
+                        LabeledContent("Show on Shelves", value: "\(included.count) of \(names.count)")
+                    }
+                } footer: {
+                    Text("Names without spaces that contain a number, a single letter or all capital letters are shown by default. Review the list to include other locations or hide notes.")
+                }
                 Section {
                     Toggle("Detect Separators", isOn: $draft.automatic)
                     if !draft.automatic {
@@ -28,12 +52,15 @@ struct ShelfSettings: View {
                 } footer: {
                     Text("Each separator starts a new segment. To keep 1.5 together in A-1.5, use only the hyphen as a separator.")
                 }
-                Section("Preview") {
-                    ForEach(names.prefix(4), id: \.self) { name in
-                        LabeledContent(name, value: draft.segments(of: name).joined(separator: "  ›  "))
+                if !included.isEmpty {
+                    Section("Preview") {
+                        ForEach(included.prefix(4), id: \.self) { name in
+                            LabeledContent(name, value: draft.segments(of: name).joined(separator: "  ›  "))
+                        }
+                        Toggle("Page by First Segment", isOn: $display.paged)
                     }
                 }
-                ForEach(0..<depth, id: \.self) { index in
+                ForEach((0..<depth).dropFirst(display.paged ? 1 : 0), id: \.self) { index in
                     ShelfLevelSettings(index: index, addresses: addresses, level: $draft[index])
                 }
             }
@@ -41,10 +68,27 @@ struct ShelfSettings: View {
             .navigationTitle("Shelf Layout")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { save(draft); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { save(draft, display); dismiss() } }
             }
         }
         .frame(idealWidth: 440, idealHeight: 580)
+    }
+}
+
+private struct ShelfNamePicker: View {
+    let names: [String]
+    @Binding var display: ShelfDisplay
+    @State private var search = ""
+
+    var body: some View {
+        let matches = search.isEmpty ? names : names.filter { $0.localizedStandardContains(search) }
+        List(matches, id: \.self) { name in
+            Toggle(name, isOn: Binding {
+                display.includes(name)
+            } set: { display.overrides[name] = $0 })
+        }
+        .searchable(text: $search)
+        .navigationTitle("Show on Shelves")
     }
 }
 
@@ -84,17 +128,47 @@ struct ShelfView: View {
     let locations: [StoreLocation]
     let unplaced: StoreLocation?
     let layout: BrickLink.ShelfLayout
+    let paged: Bool
+    @State private var selection = ""
 
     var body: some View {
-        ScrollView([.horizontal, .vertical]) {
-            VStack(alignment: .leading, spacing: 16) {
-                ShelfGrid(addresses: locations.map { ShelfAddress(location: $0, parts: layout.segments(of: $0.name)) },
-                          layout: layout, depth: 0)
-                if let unplaced { ShelfCell(location: unplaced) }
+        let addresses = locations.map { ShelfAddress(location: $0, parts: layout.segments(of: $0.name)) }
+        let pages = paged ? Dictionary(grouping: addresses) { $0.parts[0] } : [:]
+        let keys = pages.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let page = pages[selection] == nil ? keys.first : selection
+        VStack(spacing: 0) {
+            if let page, let index = keys.firstIndex(of: page) {
+                HStack {
+                    Button("Previous Shelf", systemImage: "chevron.backward") { selection = keys[index - 1] }
+                        .disabled(index == 0)
+                    Picker("Shelf", selection: Binding(get: { page }, set: { selection = $0 })) {
+                        ForEach(keys, id: \.self) { Text($0) }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    Button("Next Shelf", systemImage: "chevron.forward") { selection = keys[index + 1] }
+                        .disabled(index == keys.count - 1)
+                }
+                .labelStyle(.iconOnly)
+                .padding(.top)
             }
-            .padding()
+            ScrollView([.horizontal, .vertical]) {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let page, let group = pages[page] {
+                        ShelfGroup(name: page, addresses: group, layout: layout, depth: 1)
+                    } else if !addresses.isEmpty {
+                        ShelfGrid(addresses: addresses, layout: layout, depth: 0)
+                    } else if unplaced == nil {
+                        ContentUnavailableView("No Shelves", systemImage: "square.grid.3x3",
+                                               description: Text("Choose locations in Shelf Layout."))
+                    }
+                    if let unplaced { ShelfCell(location: unplaced) }
+                }
+                .padding()
+            }
+            .defaultScrollAnchor(.topLeading)
+            .id(page)
         }
-        .defaultScrollAnchor(.topLeading)
     }
 }
 

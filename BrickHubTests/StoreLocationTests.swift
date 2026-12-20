@@ -1,9 +1,22 @@
 import BrickWorkspace
+import Foundation
 import Testing
 @testable import BrickHub
 
 @MainActor
 struct StoreLocationTests {
+    @Test func shelfDisplaySeparatesNotesAndRemembersExceptions() throws {
+        let names = ["A1", "1.1.2", "A-1.5", "some are in the used bin", "used", "Bin 2"]
+        var display = ShelfDisplay()
+        #expect(names.filter(display.includes) == ["A1", "1.1.2", "A-1.5"])
+        display.overrides["Bin 2"] = true
+        display.overrides["A1"] = false
+        display.paged = true
+        let saved = try JSONDecoder().decode(ShelfDisplay.self, from: JSONEncoder().encode(display))
+        #expect(saved.paged)
+        #expect(names.filter(saved.includes) == ["1.1.2", "A-1.5", "Bin 2"])
+    }
+
     private func lot(_ remarks: String, quantity: Int) -> BrickLink.Lot {
         var lot = BrickLink.Lot()
         lot.remarks = remarks

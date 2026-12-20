@@ -103,6 +103,7 @@ struct LocationsView: View {
     @Bindable var window: WindowModel
     @Binding var shelves: Bool
     @AppStorage("locations.shelfLayout") private var layoutData = Data()
+    @AppStorage("locations.shelfDisplay") private var displayData = Data()
     @State private var configuring = false
     @Environment(Workspace.self) private var workspace
     @AppStorage("locations.sort") private var sort = LocationSort.name
@@ -132,16 +133,19 @@ struct LocationsView: View {
         let unplaced = all.first { $0.name.isEmpty }
         let named = all.filter { !$0.name.isEmpty }.sorted(by: (shelves ? LocationSort.name : sort).areInIncreasingOrder)
         let layout = (try? JSONDecoder().decode(BrickLink.ShelfLayout.self, from: layoutData)) ?? .init()
+        let display = (try? JSONDecoder().decode(ShelfDisplay.self, from: displayData)) ?? .init()
         return Group {
             if shelves {
-                ShelfView(locations: named, unplaced: unplaced, layout: layout)
+                ShelfView(locations: named.filter { display.includes($0.name) }, unplaced: unplaced,
+                          layout: layout, paged: display.paged)
             } else {
                 list(document, named: named, unplaced: unplaced)
             }
         }
         .sheet(isPresented: $configuring) {
-            ShelfSettings(names: named.map(\.name), draft: layout) { updated in
+            ShelfSettings(names: named.map(\.name), draft: layout, display: display) { updated, options in
                 if let data = try? JSONEncoder().encode(updated) { layoutData = data }
+                if let data = try? JSONEncoder().encode(options) { displayData = data }
             }
         }
         .overlay {
@@ -161,9 +165,9 @@ struct LocationsView: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Menu("View", systemImage: shelves ? "square.grid.3x3" : "rectangle.split.2x1") {
+                Menu("View", systemImage: shelves ? "square.grid.3x3" : "sidebar.leading") {
                     Picker("View", selection: $shelves) {
-                        Label("Split View", systemImage: "rectangle.split.2x1").tag(false)
+                        Label("Split View", systemImage: "sidebar.leading").tag(false)
                         Label("Shelves", systemImage: "square.grid.3x3").tag(true)
                     }
                     .pickerStyle(.inline)
