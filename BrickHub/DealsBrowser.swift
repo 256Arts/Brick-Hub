@@ -1,4 +1,6 @@
 import BrickLinkWeb
+import BrickWorkspace
+import ImageIO
 import SwiftUI
 
 struct DealsBrowser: View {
@@ -138,10 +140,8 @@ private struct DealRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AsyncImage(url: URL(string: "https://images.brickset.com/sets/small/\(deal.id).jpg")) { image in
-                image.resizable().scaledToFit()
-            } placeholder: { Image(systemName: "shippingbox").foregroundStyle(.secondary) }
-            .frame(width: 62, height: 54)
+            DealPicture(setNumber: deal.id, thumbnail: true)
+                .frame(width: 62, height: 54)
             VStack(alignment: .leading) {
                 Text(deal.name).font(.headline).lineLimit(2)
                 Text("\(deal.id) · \(deal.theme)").font(.caption).foregroundStyle(.secondary)
@@ -155,5 +155,42 @@ private struct DealRow: View {
                 } else { Text("Last Seen").foregroundStyle(.secondary) }
             }.monospacedDigit().fixedSize()
         }
+    }
+}
+
+struct DealPicture: View {
+    let setNumber: String
+    let thumbnail: Bool
+    @State private var image: CGImage?
+    @State private var failed = false
+
+    var body: some View {
+        let url = URL(string: "https://images.brickset.com/sets/\(thumbnail ? "small" : "images")/\(setNumber).jpg")
+        ZStack {
+            if let image {
+                Image(decorative: image, scale: 1).resizable().scaledToFit()
+            } else if thumbnail || failed {
+                Image(systemName: "shippingbox").foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+        }
+        .accessibilityHidden(true)
+        .task(id: url) {
+            image = nil
+            failed = false
+            guard let url else { failed = true; return }
+            let result = await Self.load(url)
+            guard !Task.isCancelled else { return }
+            image = result
+            failed = result == nil
+        }
+    }
+
+    @concurrent private static func load(_ url: URL) async -> CGImage? {
+        guard let (data, _) = try? await URLSession.shared.data(from: url), !Task.isCancelled,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let original = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        return BrickLink.Picture.removingWhiteBackground(from: original) ?? original
     }
 }

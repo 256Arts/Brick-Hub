@@ -44,15 +44,8 @@ private struct RetailOffer: View {
     var body: some View {
         let number = deal.id.hasSuffix("-1") ? String(deal.id.dropLast(2)) : deal.id
         VStack(alignment: .leading, spacing: 12) {
-            AsyncImage(url: URL(string: "https://images.brickset.com/sets/images/\(deal.id).jpg")) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFit()
-                } else if phase.error == nil {
-                    ProgressView()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: 300)
-            .accessibilityHidden(true)
+            DealPicture(setNumber: deal.id, thumbnail: false)
+                .frame(maxWidth: .infinity, maxHeight: 300)
 
             HStack {
                 Text("#\(number)")

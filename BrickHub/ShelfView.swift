@@ -155,7 +155,7 @@ struct ShelfView: View {
             ScrollView([.horizontal, .vertical]) {
                 VStack(alignment: .leading, spacing: 16) {
                     if let page, let group = pages[page] {
-                        ShelfGroup(name: page, addresses: group, layout: layout, depth: 1)
+                        ShelfGroup(addresses: group, layout: layout, depth: 1)
                     } else if !addresses.isEmpty {
                         ShelfGrid(addresses: addresses, layout: layout, depth: 0)
                     } else if unplaced == nil {
@@ -192,7 +192,7 @@ private struct ShelfGrid: View {
             ForEach(rows, id: \.first) { row in
                 GridRow {
                     ForEach(row, id: \.self) { key in
-                        ShelfGroup(name: key, addresses: groups[key] ?? [], layout: layout, depth: depth + 1)
+                        ShelfGroup(addresses: groups[key] ?? [], layout: layout, depth: depth + 1)
                     }
                 }
             }
@@ -201,7 +201,6 @@ private struct ShelfGrid: View {
 }
 
 private struct ShelfGroup: View {
-    let name: String
     let addresses: [ShelfAddress]
     let layout: BrickLink.ShelfLayout
     let depth: Int
@@ -209,15 +208,12 @@ private struct ShelfGroup: View {
     var body: some View {
         let children = addresses.filter { $0.parts.count > depth }
         let leaves = addresses.filter { $0.parts.count == depth }
-        VStack(alignment: .leading, spacing: 6) {
-            if !children.isEmpty { Text(name).font(.headline).foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: 8) {
             ForEach(leaves, id: \.location.id) { ShelfCell(location: $0.location) }
             if !children.isEmpty {
                 ShelfGrid(addresses: children, layout: layout, depth: depth)
             }
         }
-        .padding(children.isEmpty ? 0 : 10)
-        .background(.quaternary.opacity(children.isEmpty ? 0 : 0.5), in: .rect(cornerRadius: 14))
     }
 }
 
@@ -229,7 +225,7 @@ private struct ShelfCell: View {
             ViewThatFits(in: .vertical) {
                 VStack(spacing: 4) {
                     Text(FilterToken.locationName(location.name)).fontWeight(.medium)
-                    LotPreviewStack(lots: Array(location.previews.prefix(4)))
+                    LotPreviewStack(lots: Array(location.previews.prefix(3)))
                 }
                 Text(FilterToken.locationName(location.name)).fontWeight(.medium)
             }
