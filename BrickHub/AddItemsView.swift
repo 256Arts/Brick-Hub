@@ -10,13 +10,18 @@ struct AddItemsView: View {
     let model: InventoryViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var browser = ItemBrowserModel()
-    @State private var form = AddLotForm()
+    @State private var form: AddLotForm
     @State private var width: CGFloat = 0
     @State private var pushedItem: BrickLink.Item?
     @FocusState private var focusedField: AddLotPanel.Field?
     @Environment(Workspace.self) private var workspace
 
     private var isWide: Bool { width >= 760 }
+
+    init(model: InventoryViewModel) {
+        self.model = model
+        _form = State(initialValue: AddLotForm(purpose: model.document.purpose, location: model.location))
+    }
 
     var body: some View {
         NavigationStack {
@@ -87,6 +92,14 @@ final class AddLotForm {
     }
     /// Recently added lots, newest first.
     private(set) var added: [Added] = []
+
+    init(purpose: InventoryPurpose, location: String?) {
+        if purpose == .collection {
+            condition = .any
+            subCondition = .none
+            remarks = location ?? ""
+        }
+    }
 
     struct Added: Identifiable {
         let id = UUID()
@@ -159,16 +172,21 @@ final class AddLotForm {
         price.trimmingCharacters(in: .whitespaces).isEmpty ? suggestedPrice ?? 0 : Self.number(price)
     }
 
-    func lot(for item: BrickLink.Item) -> BrickLink.Lot? {
-        guard let quantity = quantityValue, quantity != 0, let price = priceValue, let cost = Self.number(cost), tiersAreValid else { return nil }
+    func lot(for item: BrickLink.Item, purpose: InventoryPurpose) -> BrickLink.Lot? {
+        guard let quantity = quantityValue, quantity != 0 else { return nil }
         var lot = BrickLink.Lot(item: item, color: item.lotColor(preferring: color))
         lot.condition = condition
         if item.itemType?.hasSubConditions == true { lot.subCondition = subCondition }
         lot.quantity = quantity
+        lot.comments = comments
+        if purpose == .collection {
+            lot.collectionLocation = remarks
+            return lot
+        }
+        guard let price = priceValue, let cost = Self.number(cost), tiersAreValid else { return nil }
         lot.price = price
         lot.cost = cost
         lot.bulkQuantity = Int(bulk) ?? 1
-        lot.comments = comments
         lot.remarks = remarks
         for (i, state) in tierStates.enumerated() {
             if case .valid(let tier) = state { lot.tierPrices[i] = tier }
@@ -198,7 +216,6 @@ struct AddLotPanel: View {
     @Bindable var form: AddLotForm
     var focusedField: FocusState<Field?>.Binding
     @State private var choosesColor = false
-    @State private var showsTiers = false
     @State private var showsFullGuide = false
     @State private var partOut: PartOutView.Source?
     @State private var priceGuide = PriceGuideLoader()
@@ -213,9 +230,11 @@ struct AddLotPanel: View {
         case quantity, price
     }
 
+    private var purpose: InventoryPurpose { model.document.purpose }
+
     var body: some View {
         let hasColors = item.itemType?.hasColors == true
-        let lot = form.lot(for: item)
+        let lot = form.lot(for: item, purpose: purpose)
         Form {
             Section {
                 VStack(spacing: 6) {
@@ -260,69 +279,52 @@ struct AddLotPanel: View {
 
             Section {
                 Picker(LotField.condition.title, selection: $form.condition) {
-                    ForEach(BrickLink.Condition.allCases, id: \.self) { Text($0.title).tag($0) }
+                    ForEach(BrickLink.Condition.choices(for: purpose), id: \.self) { Text($0.title(for: purpose)).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 if item.itemType?.hasSubConditions == true {
                     Picker("Completeness", selection: $form.subCondition) {
+                        if purpose == .collection { Text("Not Specified").tag(BrickLink.SubCondition.none) }
                         ForEach(BrickLink.SubCondition.allCases.filter { $0 != .none }, id: \.self) { Text($0.title).tag($0) }
                     }
                 }
                 field(LotField.quantity.title, text: $form.quantity, valid: form.quantityValue.map { $0 != 0 } ?? false)
                     .focused(focusedField, equals: .quantity)
-                field(LotField.price.title, text: $form.price, valid: AddLotForm.number(form.price) != nil,
-                      prompt: Text(form.suggestedPrice ?? 0,
-                                   format: .currency(code: model.document.inventory.currencyCode).precision(.fractionLength(2 ... 3))))
-                    .focused(focusedField, equals: .price)
-                    .help(form.suggestedPrice == nil ? Text(verbatim: "")
-                          : Text("Suggested by your pricing strategy (\(strategy.summary)). Type a price to use another."))
-                PriceQuickPicks(guide: priceGuide.guide, condition: form.condition, price: form.price,
-                                rate: workspace.exchangeRates.rate(from: "USD", to: model.document.inventory.currencyCode),
-                                digits: model.priceFractionDigits, setPrice: setPrice)
-                field(LotField.cost.title, text: $form.cost, valid: AddLotForm.number(form.cost) != nil)
-                field(LotField.bulk.title, text: $form.bulk, valid: (Int(form.bulk) ?? 0) >= 1)
+                if purpose != .collection {
+                    field(LotField.price.title, text: $form.price, valid: AddLotForm.number(form.price) != nil,
+                          prompt: Text(form.suggestedPrice ?? 0,
+                                       format: .currency(code: model.document.inventory.currencyCode).precision(.fractionLength(2 ... 3))))
+                        .focused(focusedField, equals: .price)
+                        .help(form.suggestedPrice == nil ? Text(verbatim: "")
+                              : Text("Suggested by your pricing strategy (\(strategy.summary)). Type a price to use another."))
+                    PriceQuickPicks(guide: priceGuide.guide, condition: form.condition, price: form.price,
+                                    rate: workspace.exchangeRates.rate(from: "USD", to: model.document.inventory.currencyCode),
+                                    digits: model.priceFractionDigits, setPrice: setPrice)
+                    field(LotField.cost.title, text: $form.cost, valid: AddLotForm.number(form.cost) != nil)
+                    field(LotField.bulk.title, text: $form.bulk, valid: (Int(form.bulk) ?? 0) >= 1)
+                }
             }
+
+            if purpose != .collection { AddTierPrices(form: form, submit: add) }
 
             Section {
-                let states = form.tierStates
-                TierPricesGroup(isExpanded: $showsTiers) {
-                    Picker("Tier Prices", selection: $form.tiersArePercent) {
-                        Text("Fixed Price").tag(false)
-                        Text("% Off").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                } row: { i in
-                    TextField("Qty", text: $form.tierQuantities[i], prompt: Text("Qty"))
-                    TextField(form.tiersArePercent ? "% Off" : "Price", text: $form.tierValues[i],
-                              prompt: Text(form.tiersArePercent ? "% Off" : "Price"))
-                } style: { i in
-                    states[i] == .invalid ? Color.red : .primary
+                let notes = LotField.comments.title(for: purpose)
+                let location = LotField.remarks.title(for: purpose)
+                LabeledContent(notes) {
+                    TextField(notes, text: $form.comments).labelsHidden().multilineTextAlignment(.trailing)
                 }
-                #if os(iOS)
-                .keyboardType(.decimalPad)
-                #endif
-                .onSubmit(add)
-            } footer: {
-                if showsTiers {
-                    Text("Tiers are enabled in order; quantities must increase and each price must be lower than the one before.")
+                LabeledContent(location) {
+                    TextField(location, text: $form.remarks).labelsHidden().multilineTextAlignment(.trailing)
                 }
             }
 
-            Section {
-                LabeledContent(LotField.comments.title) {
-                    TextField(LotField.comments.title, text: $form.comments).labelsHidden().multilineTextAlignment(.trailing)
-                }
-                LabeledContent(LotField.remarks.title) {
-                    TextField(LotField.remarks.title, text: $form.remarks).labelsHidden().multilineTextAlignment(.trailing)
-                }
+            if purpose != .collection {
+                PriceGuideSection(key: guideKey, condition: form.condition,
+                                  currencyCode: model.document.inventory.currencyCode,
+                                  digits: model.priceFractionDigits,
+                                  footer: "Choose a price to use it for the new lot.",
+                                  loader: priceGuide, isExpanded: $showsFullGuide, setPrice: setPrice)
             }
-
-            PriceGuideSection(key: guideKey, condition: form.condition,
-                              currencyCode: model.document.inventory.currencyCode,
-                              digits: model.priceFractionDigits,
-                              footer: "Choose a price to use it for the new lot.",
-                              loader: priceGuide, isExpanded: $showsFullGuide, setPrice: setPrice)
 
             if !form.added.isEmpty {
                 Section("Recently Added") {
@@ -360,7 +362,9 @@ struct AddLotPanel: View {
         }
     }
 
-    private var guideKey: BrickLink.PriceGuide.Key? { .init(item: item, color: form.color) }
+    private var guideKey: BrickLink.PriceGuide.Key? {
+        purpose == .collection ? nil : .init(item: item, color: form.color)
+    }
 
     /// The strategy's price from the loaded guide (only this item and color's: the loader keeps the last one while loading).
     private var suggestedPrice: Double? {
@@ -387,13 +391,14 @@ struct AddLotPanel: View {
             }
             Toggle("Consolidate with Existing Lots", isOn: $form.consolidates)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .help("Quantities are added to a lot of the same item, color and condition if there is one.")
+                .help(purpose == .collection ? "Combine matching lots in the same location."
+                      : "Quantities are added to a lot of the same item, color and condition if there is one.")
             HStack {
                 // Sets, minifigs and anything else with an inventory can be added as their parts instead.
                 if item.hasInventory {
                     Button {
                         partOut = .item(item, color: item.itemType?.hasColors == true ? form.color : nil,
-                                        condition: form.condition, consolidates: form.consolidates)
+                                        condition: form.condition, consolidates: form.consolidates, location: form.remarks)
                     } label: {
                         Text("Add Parts…")
                     }
@@ -441,10 +446,44 @@ struct AddLotPanel: View {
     }
 
     private func add() {
-        guard let lot = form.lot(for: item) else { return }
+        guard let lot = form.lot(for: item, purpose: purpose) else { return }
         if model.apply(.add(lots: [lot], consolidatingWith: form.consolidates ? BrickLink.MergePolicy(everyField: .fillEmpty) : nil)) != nil {
             withAnimation(reduceMotion ? nil : .default) {
                 confirmation = form.didAdd(lot)
+            }
+        }
+    }
+}
+
+private struct AddTierPrices: View {
+    @Bindable var form: AddLotForm
+    let submit: () -> Void
+    @State private var showsTiers = false
+
+    var body: some View {
+        Section {
+            let states = form.tierStates
+            TierPricesGroup(isExpanded: $showsTiers) {
+                Picker("Tier Prices", selection: $form.tiersArePercent) {
+                    Text("Fixed Price").tag(false)
+                    Text("% Off").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            } row: { i in
+                TextField("Qty", text: $form.tierQuantities[i], prompt: Text("Qty"))
+                TextField(form.tiersArePercent ? "% Off" : "Price", text: $form.tierValues[i],
+                          prompt: Text(form.tiersArePercent ? "% Off" : "Price"))
+            } style: { i in
+                states[i] == .invalid ? Color.red : .primary
+            }
+            #if os(iOS)
+            .keyboardType(.decimalPad)
+            #endif
+            .onSubmit(submit)
+        } footer: {
+            if showsTiers {
+                Text("Tiers are enabled in order; quantities must increase and each price must be lower than the one before.")
             }
         }
     }

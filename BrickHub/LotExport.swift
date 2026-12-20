@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// Lots leaving the app by drag or Copy: a `.bsx` file, BrickLink XML or CSV (also as plain text, so pasting into
 /// Numbers or back into an inventory works). Encoders are `ExportFile`'s and run only when a drop or paste asks.
-/// A drag inside the store also carries the `LotReference` the Locations list drops on.
+/// A drag within one inventory can also carry a `LotReference` for Locations and Shelves.
 nonisolated struct LotExport: Transferable, Sendable {
     /// Copy-on-write snapshot; the selected lots are picked out when encoding.
     let inventory: BrickLink.Inventory
@@ -24,6 +24,8 @@ nonisolated struct LotExport: Transferable, Sendable {
             guard let reference = export.reference else { throw CocoaError(.fileNoSuchFile) }
             return try JSONEncoder().encode(reference)
         }
+        .exportingCondition { $0.reference != nil }
+        .visibility(.ownProcess)
         DataRepresentation(exportedContentType: .bsx) { $0.subset.bsxData(changelogID: $0.changelogID) }
             .suggestedFileName("Lots.bsx")
         DataRepresentation(exportedContentType: .xml) { Data($0.subset.lots.brickLinkXML(catalog: $0.catalog).utf8) }
@@ -40,7 +42,8 @@ extension InventoryViewModel {
     @MainActor
     func lotExport(for id: BrickLink.Lot.ID?, catalog: BrickLink.Catalog?) -> LotExport {
         let ids = id.map { targets(for: $0) } ?? selection
-        let reference = dragsToLocations ? LotReference(lots: Array(ids), from: location) : nil
+        let reference = dragsToLocations ? LotReference(inventory: document.id, revision: document.revision,
+                                                       lots: Array(ids), from: location) : nil
         return LotExport(inventory: document.inventory, ids: ids, changelogID: document.currentChangelogID, catalog: catalog, reference: reference)
     }
 }

@@ -33,8 +33,8 @@ struct FilterToken: Identifiable, Hashable, Sendable {
 
 extension BrickLink.Lot {
     /// Whether the lot is in `location` (one of its `locations`); "" matches lots without any (empty remarks).
-    nonisolated func isIn(location: String, separator: String) -> Bool {
-        let locations = locations(separator: separator)
+    nonisolated func isIn(location: String, separator: String, purpose: InventoryPurpose = .store) -> Bool {
+        let locations = locations(for: purpose, separator: separator)
         return location.isEmpty ? locations.isEmpty : locations.contains(location)
     }
 }
@@ -52,6 +52,15 @@ final class InventoryViewModel {
     var searchText = "" { didSet { if searchText != oldValue { refilter() } } }
     /// The scope bar: All, Changed, Needs Attention or Excluded. Every inventory opens on All.
     var scope = BrickLink.LotScope.all { didSet { if scope != oldValue { refilter() } } }
+    /// nil includes every type, including legacy items outside these three categories.
+    var collectionType: Character? {
+        didSet {
+            if collectionType != oldValue {
+                selection.removeAll()
+                refilter()
+            }
+        }
+    }
     /// Lots in each scope among those matching the search (the scope bar's counts).
     private(set) var scopeCounts = BrickLink.LotScope.Counts()
     /// Only the lots a BrickLink update changed, or those with merge conflicts ("Show" in the status bar).
@@ -68,6 +77,7 @@ final class InventoryViewModel {
     var editTool: EditToolRequest?
     /// The "As I Go" consolidation walk sheet.
     var consolidationWalk: EditToolRequest?
+    var locationMove: MoveToLocationSheet.Request?
     /// What the open edit popover would do: the table shows its proposed values in place until it closes.
     var proposal: BrickLink.InventoryEdit.Preview? { didSet { if proposal != oldValue { updateShownRows() } } }
     /// The Print / Export PDF sheet.
@@ -163,7 +173,7 @@ final class InventoryViewModel {
         self.location = location
     }
 
-    var isFiltered: Bool { !filters.isEmpty || !locations.isEmpty || scope != .all || subset != nil }
+    var isFiltered: Bool { !filters.isEmpty || !locations.isEmpty || scope != .all || subset != nil || collectionType != nil }
 
     /// Token filters, then the text being typed (joined with "and"). Parsed once per change.
     private(set) var filters: [BrickLink.Filter] = []
@@ -201,6 +211,7 @@ final class InventoryViewModel {
         priceFractionDigits = Self.priceFractionDigits(document.inventory.lots)
         // Changed is for stores only; a new purpose may not have the current scope.
         if !BrickLink.LotScope.scopes(for: document.purpose).contains(scope) { scope = .all }
+        if document.purpose != .collection { collectionType = nil }
         refilter(animated: true)
         // Drop selected lots that were deleted (or undone away).
         let ids = Set(document.inventory.lots.map(\.id))
@@ -237,6 +248,7 @@ final class InventoryViewModel {
         filters = makeFilters()
         let inventory = document.inventory
         let filters = filters, scope = Scope(scope: scope, purpose: document.purpose,
+                                             collectionType: collectionType,
                                              locations: (location.map { [$0] } ?? []) + locations,
                                              separator: UserDefaults.standard.string(forKey: AppSettings.tagSeparator)
                                                  ?? BrickLink.Lot.tagSeparator),
@@ -266,17 +278,19 @@ final class InventoryViewModel {
     private struct Scope {
         var scope: BrickLink.LotScope
         var purpose: InventoryPurpose
+        var collectionType: Character?
         var locations: [String]
         var separator: String
-        }
+    }
 
     /// The rows matching the search, counted per scope, then narrowed to the scope and subset.
     nonisolated private static func filter(_ inventory: BrickLink.Inventory, _ filters: [BrickLink.Filter],
                                            scope: Scope, subset: LotSubset?) -> ([LotRow], BrickLink.LotScope.Counts) {
         var rows = inventory.rows(matching: filters)
+        if let type = scope.collectionType { rows.removeAll { $0.lot.itemTypeID != type } }
         if !scope.locations.isEmpty {
             rows.removeAll { row in
-                !scope.locations.allSatisfy { row.lot.isIn(location: $0, separator: scope.separator) }
+                !scope.locations.allSatisfy { row.lot.isIn(location: $0, separator: scope.separator, purpose: scope.purpose) }
             }
         }
         let counts = BrickLink.LotScope.Counts(rows, purpose: scope.purpose)
@@ -296,7 +310,9 @@ final class InventoryViewModel {
                                       suggestionQuery: String?)
         async -> (filtered: [LotRow], counts: BrickLink.LotScope.Counts, rows: [LotRow], suggestions: [FilterToken]) {
         let (filtered, counts) = filter(inventory, filters, scope: scope, subset: subset)
-        let suggestions = suggestionQuery.map { FilterSuggestions.suggestions(for: $0, in: filtered, separator: scope.separator) } ?? []
+        let suggestions = suggestionQuery.map {
+            FilterSuggestions.suggestions(for: $0, in: filtered, separator: scope.separator, purpose: scope.purpose)
+        } ?? []
         return (filtered, counts, order.isEmpty ? filtered : filtered.sorted(using: order), suggestions)
     }
 

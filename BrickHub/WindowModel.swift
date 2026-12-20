@@ -56,12 +56,13 @@ final class WindowModel {
     /// The BrickLink sign-in sheet.
     var isSigningIn = false
 
-    func newInventory(in workspace: Workspace) {
+    func newInventory(in workspace: Workspace, named name: String = String(localized: "Untitled")) {
         Task {
             do {
-                let id = try await workspace.newInventory(named: String(localized: "Untitled"),
-                                                          currencyCode: AppSettings.newInventoryCurrency)
+                let id = try await workspace.newInventory(named: name, currencyCode: AppSettings.newInventoryCurrency,
+                                                          purpose: .collection)
                 selection = .inventory(id)
+                compactColumn = .detail
                 renaming = id
             } catch {
                 self.error = ErrorMessage(title: "Couldn’t Create Inventory", message: error.localizedDescription)

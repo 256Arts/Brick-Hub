@@ -5,13 +5,17 @@ struct ShelfDestination: Hashable {
     let name: String
 }
 
-/// Only affects the shelf map. Split View still gives access to all remarks.
+/// Only affects the shelf map. The list still gives access to all remarks.
 struct ShelfDisplay: Codable {
     var paged = false
     var overrides: [String: Bool] = [:]
+    /// Collections use the entire remarks field as an address, not a mixture of addresses and notes.
+    var showAllByDefault = false
+    private enum CodingKeys: CodingKey { case paged, overrides }
 
     func includes(_ name: String) -> Bool {
         if let choice = overrides[name] { return choice }
+        if showAllByDefault { return !name.isEmpty }
         guard !name.isEmpty, !name.contains(where: \.isWhitespace) else { return false }
         return name.contains(where: \.isNumber) || name.allSatisfy(\.isUppercase)
             || (name.count == 1 && name.first?.isLetter == true)
@@ -38,7 +42,11 @@ struct ShelfSettings: View {
                         LabeledContent("Show on Shelves", value: "\(included.count) of \(names.count)")
                     }
                 } footer: {
-                    Text("Names without spaces that contain a number, a single letter or all capital letters are shown by default. Review the list to include other locations or hide notes.")
+                    if display.showAllByDefault {
+                        Text("All collection locations are shown by default. Hiding a location here keeps it in the list.")
+                    } else {
+                        Text("Names without spaces that contain a number, a single letter or all capital letters are shown by default. Review the list to include other locations or hide notes.")
+                    }
                 }
                 Section {
                     Toggle("Detect Separators", isOn: $draft.automatic)
@@ -271,6 +279,7 @@ private struct ShelfCell: View {
             .contentShape(.rect(cornerRadius: 8))
         }
         .buttonStyle(.plain)
+        .modifier(LocationDropTarget(destination: location.name))
         .accessibilityLabel(Text(name))
         .accessibilityValue(location.conditionTitle.map { Text("\(Text($0)), ^[\(location.lotCount) lot](inflect: true)") }
                             ?? count)

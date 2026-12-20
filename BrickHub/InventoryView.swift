@@ -1,6 +1,8 @@
 import BrickWorkspace
 import SwiftUI
 
+enum CollectionRoute: Hashable { case locations }
+
 /// An open inventory: its lots in the chosen view mode (`LotsView`), filtering, and totals or pick progress.
 struct InventoryView: View {
     let document: InventoryDocument
@@ -36,6 +38,7 @@ struct InventoryView: View {
             .sheet(item: $model.consolidationWalk) { request in
                 ConsolidationWalkView(model: model, request: request)
             }
+            .sheet(item: $model.locationMove) { MoveToLocationSheet(model: model, request: $0) }
             .sheet(isPresented: $model.isPrinting) { PrintSheet(model: model) }
             .sheet(item: $model.listingRequest) { MarketplaceListingSheet(model: model, request: $0) }
             .onChange(of: document.revision, initial: true) { model.documentDidChange() }
@@ -54,6 +57,9 @@ struct InventoryView: View {
             content.brickLinkInventory(source, model: model, showsInspector: $showsInspector, isCompact: isCompact)
         } else {
             content
+                .navigationDestination(for: CollectionRoute.self) { _ in
+                    CollectionLocationsView(document: document)
+                }
                 .toolbar {
                     InventoryToolbar(model: model, showsInspector: $showsInspector, isCompact: isCompact) {
                         Group {
@@ -109,6 +115,9 @@ struct InventoryView: View {
                         } actions: {
                             Button("Show All Lots") { model.subset = nil }
                         }
+                    } else if model.rows.isEmpty, model.collectionType != nil, model.filters.isEmpty, model.locations.isEmpty {
+                        ContentUnavailableView("No Items of This Type", systemImage: InventoryPurpose.collection.systemImage,
+                                               description: Text("Choose All Items to see the other lots in this collection."))
                     } else if model.rows.isEmpty, model.isFiltered {
                         ContentUnavailableView.search
                     } else if model.rows.isEmpty, model.location != nil {
@@ -116,7 +125,12 @@ struct InventoryView: View {
                                                description: Text("No lots are in this location anymore."))
                     }
                 }
-                .safeAreaBar(edge: .top) { ScopeBar(model: model) }
+                .safeAreaBar(edge: .top) {
+                    VStack(spacing: 0) {
+                        if document.purpose == .collection { CollectionBrowser(model: model) }
+                        ScopeBar(model: model)
+                    }
+                }
                 .searchable(text: $model.searchText, tokens: $model.tokens, prompt: Text("Filter")) { token in
                     Text(token.label)
                 }
@@ -222,7 +236,9 @@ private struct StatusBar: View {
                 Button("Try Again") { Task { await model.document.save() } }
                 Divider().frame(height: 12)
             }
-            if model.selection.count > 1 {
+            if model.selection.count > 1, model.document.purpose == .collection {
+                Text("Selected: ^[\(model.selectionStatistics.items) item](inflect: true)")
+            } else if model.selection.count > 1 {
                 Text("Selected: \(StatisticsText(statistics: model.selectionStatistics, currencyCode: currencyCode, priceDigits: model.priceFractionDigits).text)")
             } else {
                 PurposeStatisticsText(model: model)
@@ -329,7 +345,7 @@ struct FilterSuggestions: View {
     }
 
     /// "Color is Blue", "Item ID is 3001", "Condition is Used"… for `word`, at most a handful.
-    nonisolated static func suggestions(for word: String, in rows: [LotRow], separator: String) -> [FilterToken] {
+    nonisolated static func suggestions(for word: String, in rows: [LotRow], separator: String, purpose: InventoryPurpose = .store) -> [FilterToken] {
         var colors: [String] = [], items: [String] = []
         for row in rows where colors.count < 3 || items.count < 3 {
             let color = row.lot.colorName, item = row.lot.itemID
@@ -351,7 +367,7 @@ struct FilterSuggestions: View {
         let result = filters.map { FilterToken(filter: $0) }
         var found: [String] = []
         for row in rows where found.count < 3 {
-            for location in row.lot.locations(separator: separator)
+            for location in row.lot.locations(for: purpose, separator: separator)
             where found.count < 3 && !found.contains(location) && location.lowercased().hasPrefix(word.lowercased()) {
                 found.append(location)
             }
@@ -363,12 +379,13 @@ struct FilterSuggestions: View {
     private static func locations(in inventory: BrickLink.Inventory, matching prefix: String) -> [String] {
         let separator = UserDefaults.standard.string(forKey: AppSettings.tagSeparator) ?? BrickLink.Lot.tagSeparator
         let prefix = prefix.lowercased()
-        let all = Set(inventory.lots.flatMap { $0.locations(separator: separator) })
+        let purpose = inventory.purpose
+        let all = Set(inventory.lots.flatMap { $0.locations(for: purpose, separator: separator) })
         let found = all.filter { prefix.isEmpty || $0.lowercased().hasPrefix(prefix) }
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }.prefix(10).map { $0 }
         // No Location, for lots with empty remarks.
         let hasUnplaced = (prefix.isEmpty || FilterToken.locationName("").lowercased().hasPrefix(prefix))
-            && inventory.lots.contains { $0.locations(separator: separator).isEmpty }
+            && inventory.lots.contains { $0.locations(for: purpose, separator: separator).isEmpty }
         return found + (hasUnplaced ? [""] : [])
     }
 }

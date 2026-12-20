@@ -43,8 +43,10 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(replacing: .printItem) {
-            Button("Create Listing…") { inventory?.listingRequest = ListingRequest() }
-                .disabled(inventory == nil || document?.state != .ready)
+            if document?.purpose != .collection {
+                Button("Create Listing…") { inventory?.listingRequest = ListingRequest() }
+                    .disabled(inventory == nil || document?.state != .ready)
+            }
             Button("Print…") { inventory?.isPrinting = true }
                 .keyboardShortcut("p")
                 .disabled(inventory == nil || document?.state != .ready)

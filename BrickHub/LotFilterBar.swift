@@ -8,6 +8,7 @@ struct LotFilterBar: View {
     @Bindable var model: InventoryViewModel
     @AppStorage(AppSettings.tagSeparator) private var separator = BrickLink.Lot.tagSeparator
     @AppStorage(AppSettings.shelfLayout) private var layoutData = Data()
+    @AppStorage(AppSettings.collectionShelfLayout) private var collectionLayoutData = Data()
     @State private var values: [LotField: [Option]] = [:]
 
     nonisolated static let fields: [LotField] = [.itemType, .category, .condition, .color, .remarks]
@@ -21,7 +22,8 @@ struct LotFilterBar: View {
                 // location (Locations) has no Location picker.
                 if options.count > 1 || selection(field).wrappedValue != nil, field != .remarks || model.location == nil {
                     if field == .remarks {
-                        LocationFilterPicker(options: options, layoutData: layoutData, selection: selection(field))
+                        LocationFilterPicker(options: options, layoutData: model.document.purpose == .collection ? collectionLayoutData : layoutData,
+                                             selection: selection(field))
                     } else {
                         picker(field, options: options)
                     }
@@ -95,12 +97,13 @@ struct LotFilterBar: View {
     @concurrent
     private static func values(in inventory: BrickLink.Inventory, separator: String) async -> [LotField: [Option]] {
         let rows = inventory.rows(matching: [])
+        let purpose = inventory.purpose
         var result: [LotField: [Option]] = [:]
         for field in fields {
             var counts: [String: Int] = [:]
             for row in rows {
                 if field == .remarks {
-                    let locations = row.lot.locations(separator: separator)
+                    let locations = row.lot.locations(for: purpose, separator: separator)
                     // "" is No Location: lots with empty remarks.
                     for location in locations.isEmpty ? [""] : locations { counts[location, default: 0] += 1 }
                 } else {

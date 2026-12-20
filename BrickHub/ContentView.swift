@@ -167,7 +167,7 @@ private struct DetailView: View {
             BrickLinkSectionView(section: section)
                 .id(section)
         case let .inventory(id):
-            InventoryDetail(id: id)
+            NavigationStack { InventoryDetail(id: id) }
                 .id(id)
         }
     }

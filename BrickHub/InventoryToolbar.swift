@@ -69,7 +69,9 @@ struct InventoryToolbar<SourceActions: View, MoreItems: View>: ToolbarContent {
                         Section { EditToolButtons(model: model) }
                     }
                     Divider()
-                    Button("Create Listing…", systemImage: "tag") { model.listingRequest = ListingRequest() }
+                    if document.purpose != .collection {
+                        Button("Create Listing…", systemImage: "tag") { model.listingRequest = ListingRequest() }
+                    }
                     Button("Print…", systemImage: "printer") { model.isPrinting = true }
                 }
                 #if !os(macOS)

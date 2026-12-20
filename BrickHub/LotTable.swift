@@ -63,13 +63,13 @@ struct LotTable: View {
                         LotTags(lot: row.lot)
                     }
                 }
-                column(.condition, width: 90) { row in
+                column(.condition, width: purpose == .collection ? 120 : 90) { row in
                     if model.isReadOnly {
-                        Text(row.lot.condition.title)
+                        Text(row.lot.condition.title(for: purpose))
                     } else {
                         EnumMenu(model: model, row: row, field: .condition, keyPath: \.condition,
-                                 values: BrickLink.Condition.allCases, title: \.title) {
-                            Text(row.lot.condition.title)
+                                 values: BrickLink.Condition.choices(for: purpose), title: { $0.title(for: purpose) }) {
+                            Text(row.lot.condition.title(for: purpose))
                         }
                     }
                 }

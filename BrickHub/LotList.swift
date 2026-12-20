@@ -7,7 +7,7 @@ struct LotList: View {
 
     var body: some View {
         List(model.shownRows, selection: $model.selection) { row in
-            LotListRow(row: row, currencyCode: model.document.inventory.currencyCode, digits: model.priceFractionDigits, tracksHave: model.document.purpose.tracksHave)
+            LotListRow(row: row, currencyCode: model.document.inventory.currencyCode, digits: model.priceFractionDigits, purpose: model.document.purpose)
                 .excludedAppearance(row.lot)
                 .removedByProposal(model.isRemovedByProposal(row.id))
                 .lotTransferable(row, model: model)
@@ -36,8 +36,7 @@ private struct LotListRow: View {
     let row: LotRow
     let currencyCode: String
     let digits: Int
-    /// Build and Purchase: "have/need" instead of the quantity.
-    let tracksHave: Bool
+    let purpose: InventoryPurpose
     @AppStorage(PictureSize.storageKey) private var pictureSize = PictureSize.medium.rawValue
 
     var body: some View {
@@ -51,24 +50,33 @@ private struct LotListRow: View {
                 HStack(spacing: 4) {
                     LotIndicator(row: row)
                     LotTags(lot: row.lot)
-                    Text("\(Text(row.lot.condition.title)) · \(row.lot.colorName)")
-                        .lineLimit(1)
+                    let condition = Text(row.lot.condition.title(for: purpose))
+                    if purpose == .collection && (row.lot.colorID == 0 || row.lot.colorName.isEmpty) {
+                        condition
+                    } else {
+                        Text("\(condition) · \(row.lot.colorName)").lineLimit(1)
+                    }
                 }
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+                if purpose == .collection {
+                    CollectionDetails(location: row.lot.collectionLocation, notes: row.lot.comments)
+                }
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 2) {
-                if tracksHave {
+                if purpose.tracksHave {
                     Text(verbatim: "\(row.lot.have.formatted())/\(row.lot.quantity.formatted())")
                         .foregroundStyle(row.lot.isMissingItems ? AnyShapeStyle(.primary) : AnyShapeStyle(.green))
                 } else {
                     Text(row.lot.quantity, format: .number)
                         .foregroundStyle(row.lot.quantity <= 0 ? .red : .primary)
                 }
-                Text.price(row.lot.price, code: currencyCode, maxDigits: digits, narrowSymbol: true)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                if purpose != .collection {
+                    Text.price(row.lot.price, code: currencyCode, maxDigits: digits, narrowSymbol: true)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
             .monospacedDigit()
         }
@@ -113,10 +121,14 @@ struct LotMenuItems: View {
             Button("Change Color…", systemImage: "paintpalette") { model.catalogTask = .changeColor(ids) }
                 .disabled(!model.canChangeColor(of: ids))
             Picker("Condition", selection: binding(\.condition, field: .condition)) {
-                ForEach(BrickLink.Condition.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+                ForEach(BrickLink.Condition.choices(for: model.document.purpose), id: \.self) {
+                    Text($0.title(for: model.document.purpose)).tag(Optional($0))
+                }
             }
-            Picker("Stockroom", selection: binding(\.stockroom, field: .stockroom)) {
-                ForEach(BrickLink.Stockroom.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+            if model.document.purpose != .collection {
+                Picker("Stockroom", selection: binding(\.stockroom, field: .stockroom)) {
+                    ForEach(BrickLink.Stockroom.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+                }
             }
             if ids.count == 1, let id = ids.first, let row = model.row(for: id) {
                 Divider()
@@ -155,7 +167,7 @@ private struct ListingMenuItem: View {
     let ids: Set<BrickLink.Lot.ID>
 
     var body: some View {
-        if ids.contains(where: { model.row(for: $0).map { MarketplaceListing.isListable($0.lot) } ?? false }) {
+        if model.document.purpose != .collection, ids.contains(where: { model.row(for: $0).map { MarketplaceListing.isListable($0.lot) } ?? false }) {
             Button("Create Listing…", systemImage: "tag") { model.listingRequest = ListingRequest(ids: ids) }
         }
     }
@@ -177,13 +189,14 @@ private struct FilterMenuItems: View {
             Divider()
             ForEach(LotFilterBar.fields.filter { $0 != .remarks }, id: \.self) { field in
                 let text = field.displayText(row)
-                Button("\(field.title): \(text)") {
+                let label = field == .condition ? Text(row.lot.condition.title(for: model.document.purpose)) : Text(text)
+                Button("\(field.title(for: model.document.purpose)): \(label)") {
                     model.addFilters([BrickLink.Filter(field: field, relation: .equals, value: text)])
                 }
                 .disabled(text.isEmpty)
             }
             if model.location == nil {
-                let locations = row.lot.locations(separator: separator)
+                let locations = row.lot.locations(for: model.document.purpose, separator: separator)
                 ForEach(locations.isEmpty ? [""] : locations, id: \.self) { location in
                     Button("\(String(localized: "Location")): \(FilterToken.locationName(location))") {
                         model.tokens.append(FilterToken(location: location))

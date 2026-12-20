@@ -2,8 +2,8 @@ import BrickWorkspace
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A storage location in the store inventory: the lots whose remarks name it (`Lot.locations(separator:)`). A lot in several
-/// locations counts in each. "" is No Location: lots with empty remarks.
+/// A storage location and the lots whose remarks name it. Store lots can count at multiple locations;
+/// a collection lot has one exact address. "" is No Location.
 nonisolated struct StoreLocation: Identifiable, Sendable {
     let name: String
     var lotCount = 0
@@ -40,10 +40,10 @@ nonisolated struct StoreLocation: Identifiable, Sendable {
         return Swift.min(maxPreviewCount, Swift.max(1, Int(count.rounded())))
     }
 
-    static func all(in lots: [BrickLink.Lot], separator: String) -> [StoreLocation] {
+    static func all(in lots: [BrickLink.Lot], purpose: BrickLink.InventoryPurpose = .store, separator: String) -> [StoreLocation] {
         var byName: [String: StoreLocation] = [:]
         for lot in lots {
-            let locations = lot.locations(separator: separator)
+            let locations = lot.locations(for: purpose, separator: separator)
             let key = lot.item.flatMap { BrickLink.Picture.Key(item: $0, color: lot.color) }
             for name in locations.isEmpty ? [""] : locations {
                 byName[name, default: StoreLocation(name: name)].lotCount += 1
@@ -103,49 +103,81 @@ enum LocationSort: String, CaseIterable, Identifiable {
     }
 }
 
-/// The store inventory's storage locations, listed in their own column next to the selected location's lots.
-/// No Location (lots with empty remarks) leads the list when there are any.
+/// The store owns a split-view selection and can refresh from BrickLink.
 struct LocationsView: View {
     @Bindable var window: WindowModel
     @Binding var shelves: Bool
-    @AppStorage(AppSettings.shelfLayout) private var layoutData = Data()
-    @AppStorage("locations.shelfDisplay") private var displayData = Data()
-    @State private var configuring = false
     @Environment(Workspace.self) private var workspace
-    @AppStorage("locations.sort") private var sort = LocationSort.name
-    @AppStorage(AppSettings.tagSeparator) private var separator = BrickLink.Lot.tagSeparator
-    @State private var locations: [StoreLocation]?
-    @State private var printing: LabelRequest?
-
-    private struct LabelRequest: Identifiable {
-        let id = UUID()
-        let location: String?
-    }
-    /// The location whose name is being edited in its row.
-    @State private var renaming: String?
-    /// A rename into an existing location, waiting for the user to confirm the merge.
-    @State private var pendingMerge: (from: String, into: String)?
+    @AppStorage("locations.shelfDisplay") private var displayData = Data()
+    @AppStorage(AppSettings.shelfLayout) private var layoutData = Data()
 
     var body: some View {
         if workspace.brickLinkCopies[.store] == nil {
             BrickLinkDownloadView(source: .store, title: String(localized: "Locations"))
         } else if let document = workspace.document(for: .brickLink(.store)) {
-            content(document)
+            InventoryLocations(document: document, shelves: $shelves, displayData: $displayData,
+                               layoutData: $layoutData, selection: $window.selectedLocation)
+                .refreshable { await refresh() }
+                .focusedSceneValue(\.refreshAction, RefreshAction(perform: refresh))
         }
     }
 
-    private func content(_ document: InventoryDocument) -> some View {
+    private func refresh() async { _ = try? await workspace.refresh(.store) }
+}
+
+/// Both representations push the collection's lots on its own stack. Neither touches the store selection.
+struct CollectionLocationsView: View {
+    let document: InventoryDocument
+    @SceneStorage("collection.locations.shelves") private var shelves = false
+    @AppStorage("collection.locations.shelfDisplay") private var displayData = Data()
+    @AppStorage(AppSettings.collectionShelfLayout) private var layoutData = Data()
+
+    var body: some View {
+        InventoryLocations(document: document, shelves: $shelves, displayData: $displayData, layoutData: $layoutData, selection: nil)
+            .navigationSubtitle(document.title)
+            .navigationDestination(for: ShelfDestination.self) { destination in
+                InventoryDetail(id: document.id, location: destination.name)
+            }
+    }
+}
+
+private struct LocationLabelRequest: Identifiable {
+    let id = UUID()
+    let location: String?
+}
+
+/// No Location leads the list when there are unplaced lots. A nil selection uses stack navigation.
+private struct InventoryLocations: View {
+    let document: InventoryDocument
+    @Binding var shelves: Bool
+    @Binding var displayData: Data
+    @Binding var layoutData: Data
+    let selection: Binding<String?>?
+    @State private var configuring = false
+    @AppStorage("locations.sort") private var sort = LocationSort.name
+    @AppStorage(AppSettings.tagSeparator) private var separator = BrickLink.Lot.tagSeparator
+    @State private var locations: [StoreLocation]?
+    @State private var printing: LocationLabelRequest?
+
+    private var shelfDisplay: ShelfDisplay {
+        var display = (try? JSONDecoder().decode(ShelfDisplay.self, from: displayData)) ?? .init()
+        display.showAllByDefault = document.purpose == .collection
+        return display
+    }
+
+    var body: some View {
         let all = locations ?? []
         let unplaced = all.first { $0.name.isEmpty }
         let named = all.filter { !$0.name.isEmpty }.sorted(by: (shelves ? LocationSort.name : sort).areInIncreasingOrder)
         let layout = (try? JSONDecoder().decode(BrickLink.ShelfLayout.self, from: layoutData)) ?? .init()
-        let display = (try? JSONDecoder().decode(ShelfDisplay.self, from: displayData)) ?? .init()
-        return Group {
+        let display = shelfDisplay
+        Group {
             if shelves {
                 ShelfView(locations: named.filter { display.includes($0.name) }, unplaced: unplaced,
                           layout: layout, paged: display.paged)
             } else {
-                list(document, named: named, unplaced: unplaced)
+                LocationList(rows: (unplaced.map { [$0] } ?? []) + named, selection: selection,
+                             separator: separator, printing: $printing)
             }
         }
         .sheet(isPresented: $configuring) {
@@ -157,23 +189,23 @@ struct LocationsView: View {
         .overlay {
             if locations?.isEmpty == true {
                 ContentUnavailableView("No Lots", systemImage: BrickLinkSection.locations.systemImage,
-                                       description: Text("Your store inventory has no lots."))
+                                       description: Text("This inventory has no lots."))
             } else if locations == nil {
                 ProgressView()
             }
         }
         .focusedSceneValue(document)
-        .refreshable { await refresh() }
-        .focusedSceneValue(\.refreshAction, RefreshAction(perform: refresh))
+        .environment(document)
         .navigationTitle("Locations")
         .sheet(item: $printing) { request in
             PrintSheet(locationsIn: document, only: request.location)
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Menu("View", systemImage: shelves ? "square.grid.3x3" : "sidebar.leading") {
+                Menu("View", systemImage: shelves ? "square.grid.3x3" : selection == nil ? "list.bullet" : "sidebar.leading") {
                     Picker("View", selection: $shelves) {
-                        Label("Split View", systemImage: "sidebar.leading").tag(false)
+                        if selection == nil { Label("List", systemImage: "list.bullet").tag(false) }
+                        else { Label("Split View", systemImage: "sidebar.leading").tag(false) }
                         Label("Shelves", systemImage: "square.grid.3x3").tag(true)
                     }
                     .pickerStyle(.inline)
@@ -181,7 +213,7 @@ struct LocationsView: View {
                         .disabled(named.isEmpty)
                 }
                 Menu("More", systemImage: "ellipsis") {
-                    Button("Print Location Labels…", systemImage: "printer") { printing = LabelRequest(location: nil) }
+                    Button("Print Location Labels…", systemImage: "printer") { printing = LocationLabelRequest(location: nil) }
                         .disabled(document.state != .ready || named.isEmpty)
                     if !shelves { SortMenu(selection: $sort) { Text($0.title) } }
                 }
@@ -189,125 +221,154 @@ struct LocationsView: View {
         }
         .task(id: [document.revision.description, separator, "\(document.state == .ready)"]) {
             guard document.state == .ready else { return }
-            let updated = await Self.locations(in: document.inventory.lots, separator: separator)
+            let updated = await Self.locations(in: document.inventory, separator: separator)
             guard !Task.isCancelled else { return }
-            if shelves, layoutData.isEmpty, locations == nil, updated.contains(where: { !$0.name.isEmpty }) {
+            if document.purpose != .collection, shelves, layoutData.isEmpty, locations == nil, updated.contains(where: { !$0.name.isEmpty }) {
                 configuring = true
             }
             locations = updated
         }
     }
 
-    private func list(_ document: InventoryDocument, named: [StoreLocation], unplaced: StoreLocation?) -> some View {
-        List(selection: $window.selectedLocation) {
-            if let unplaced {
-                LocationRow(location: unplaced, renaming: $renaming) { _ in } drop: { move($0, to: "", in: document) }
-                    .tag(unplaced.name)
+    @concurrent
+    private static func locations(in inventory: BrickLink.Inventory, separator: String) async -> [StoreLocation] {
+        StoreLocation.all(in: inventory.lots, purpose: inventory.purpose, separator: separator)
+    }
+}
+
+private struct LocationList: View {
+    let rows: [StoreLocation]
+    let selection: Binding<String?>?
+    let separator: String
+    @Binding var printing: LocationLabelRequest?
+    @Environment(InventoryDocument.self) private var document
+    @Environment(WindowModel.self) private var window
+    @State private var renaming: String?
+    @State private var pendingMerge: (from: String, into: String)?
+
+    var body: some View {
+        List(rows, selection: selection) { location in
+            LocationRow(location: location, navigates: selection == nil, renaming: $renaming) {
+                rename(location.name, to: $0)
             }
-            ForEach(named) { location in
-                LocationRow(location: location, renaming: $renaming) { rename(location.name, to: $0, in: document) } drop: {
-                    move($0, to: location.name, in: document)
+            .contextMenu {
+                if !location.name.isEmpty {
+                    Button("Print Location Label…", systemImage: "printer") { printing = LocationLabelRequest(location: location.name) }
+                        .disabled(document.state != .ready)
+                    Button("Rename", systemImage: "pencil") { renaming = location.name }
+                        .disabled(document.state != .ready)
                 }
-                .tag(location.name)
-            }
-        }
-        .contextMenu(forSelectionType: String.self) { names in
-            // No Location is lots without one: nothing to rename.
-            if names.count == 1, let name = names.first, !name.isEmpty {
-                Button("Print Location Label…", systemImage: "printer") { printing = LabelRequest(location: name) }
-                    .disabled(document.state != .ready)
-                Button("Rename", systemImage: "pencil") { renaming = name }
-                    .disabled(document.state != .ready)
             }
         }
         .renameAction {
-            if let name = window.selectedLocation, !name.isEmpty { renaming = name }
+            if let name = selection?.wrappedValue, !name.isEmpty { renaming = name }
         }
 
         // Two-line rows: macOS lists otherwise keep single-line row heights.
         .environment(\.defaultMinListRowHeight, 44)
-        .confirmationDialog("Merge Locations?", isPresented: Binding(get: { pendingMerge != nil }, set: { if !$0 { pendingMerge = nil } }),
-                            presenting: pendingMerge) { merge in
-            Button("Merge") { rename(merge.from, to: merge.into, in: document, confirmed: true) }
+        .confirmationDialog("Merge Locations?", item: $pendingMerge) { merge in
+            Button("Merge") { rename(merge.from, to: merge.into, confirmed: true) }
             Button("Cancel", role: .cancel) {}
         } message: { merge in
             Text("“\(merge.into)” already exists. Renaming “\(merge.from)” to it moves all its lots into “\(merge.into)”.")
         }
     }
 
-    @concurrent
-    private static func locations(in lots: [BrickLink.Lot], separator: String) async -> [StoreLocation] {
-        StoreLocation.all(in: lots, separator: separator)
-    }
-
     /// Renames the location in every lot's remarks (one undo step). An existing name merges the two, after asking
     /// (`confirmed`).
-    private func rename(_ location: String, to newName: String, in document: InventoryDocument, confirmed: Bool = false) {
+    private func rename(_ location: String, to newName: String, confirmed: Bool = false) {
         let newName = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !newName.isEmpty, newName != location else { return }
-        if !confirmed, locations?.contains(where: { $0.name == newName }) == true {
+        guard document.state == .ready, !location.isEmpty, !newName.isEmpty, newName != location else { return }
+        if !confirmed, rows.contains(where: { $0.name == newName }) {
             pendingMerge = (location, newName)
             return
         }
-        let separator = separator, trimmedSeparator = separator.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmedSeparator.isEmpty ? !newName.contains(where: \.isWhitespace) : !newName.contains(trimmedSeparator) else {
+        let purpose = document.purpose
+        let trimmedSeparator = separator.trimmingCharacters(in: .whitespacesAndNewlines)
+        if purpose != .collection, trimmedSeparator.isEmpty ? newName.contains(where: \.isWhitespace) : newName.contains(trimmedSeparator) {
             window.error = .init(title: "Can’t Rename Location", message: String(localized: "A location name can’t contain “\(trimmedSeparator.isEmpty ? " " : trimmedSeparator)”, which separates locations in remarks."))
             return
         }
-        let ids = Set(document.inventory.lots.filter { $0.isIn(location: location, separator: separator) }.map(\.id))
+        let ids = Set(document.inventory.lots.lazy.filter { $0.isIn(location: location, separator: separator, purpose: purpose) }.map(\.id))
         do {
             _ = try document.apply(document.updateEdit(ids, actionName: String(localized: "Rename Location")) { lot in
-                lot.renameLocation(location, to: newName, separator: separator)
+                if purpose == .collection { lot.collectionLocation = newName }
+                else { lot.renameLocation(location, to: newName, separator: separator) }
             })
-            if window.selectedLocation == location { window.selectedLocation = newName }
+            if selection?.wrappedValue == location { selection?.wrappedValue = newName }
         } catch {
             window.error = .init(title: "Can’t Rename Location", message: error.localizedDescription)
         }
     }
+}
 
-    /// Moves dropped lots to `destination` ("" = No Location; one undo step): out of the location they were dragged
-    /// from, else out of every location they're in.
-    private func move(_ references: [LotReference], to destination: String, in document: InventoryDocument) -> Bool {
-        let sources = Dictionary(references.flatMap { reference in reference.lots.map { ($0, reference.from) } }) { first, _ in first }
-        let ids = Set(document.inventory.lots.lazy.map(\.id).filter { sources[$0] != nil })
-        guard document.state == .ready, !ids.isEmpty else { return false }
-        let separator = separator
-        do {
-            _ = try document.apply(document.updateEdit(ids, actionName: String(localized: "Move to Location")) { lot in
-                lot.moveLocation(from: sources[lot.id] ?? nil, to: destination, separator: separator)
-            })
-            return true
-        } catch {
-            window.error = .init(title: "Can’t Move Lots", message: error.localizedDescription)
-            return false
+/// Shared by list rows and shelf cells. Drops only move lots within the originating inventory revision.
+struct LocationDropTarget: ViewModifier {
+    let destination: String
+    @Environment(InventoryDocument.self) private var document
+    @Environment(WindowModel.self) private var window
+    @State private var isTargeted = false
+
+    func body(content: Content) -> some View {
+        content.dropDestination(for: LotReference.self, isEnabled: document.state == .ready) { references, _ in
+            move(references)
+        }
+        .onDropSessionUpdated { session in
+            isTargeted = session.phase == .entering || session.phase == .active
+        }
+        .background {
+            if isTargeted { RoundedRectangle(cornerRadius: 8).fill(.tint.opacity(0.25)) }
         }
     }
 
-    /// Merges BrickLink's store into the downloaded copy (never discarding edits), like the lot table's Refresh.
-    private func refresh() async { _ = try? await workspace.refresh(.store) }
+    private func move(_ references: [LotReference]) {
+        guard document.state == .ready, references.allSatisfy({ $0.inventory == document.id && $0.revision == document.revision }) else { return }
+        let ids = Set(references.flatMap(\.lots))
+        guard !ids.isEmpty else { return }
+        do {
+            if document.purpose == .collection {
+                try document.apply(.moveToLocation(lots: ids, to: destination))
+            } else if document.id == .brickLink(.store) {
+                let separator = UserDefaults.standard.string(forKey: AppSettings.tagSeparator) ?? BrickLink.Lot.tagSeparator
+                let sources = Dictionary(references.flatMap { reference in reference.lots.map { ($0, reference.from) } }) { first, _ in first }
+                try document.apply(document.updateEdit(ids, actionName: String(localized: "Move to Location")) { lot in
+                    lot.moveLocation(from: sources[lot.id] ?? nil, to: destination, separator: separator)
+                })
+            }
+        } catch {
+            window.error = .init(title: "Can’t Move Lots", message: error.localizedDescription)
+        }
+    }
 }
 
 private struct LocationRow: View {
     let location: StoreLocation
+    let navigates: Bool
     @Binding var renaming: String?
     let rename: (String) -> Void
-    /// Lots dropped onto the row move here.
-    let drop: ([LotReference]) -> Bool
     @State private var draft = ""
-    @State private var isTargeted = false
     @FocusState private var isFocused: Bool
 
     private var isRenaming: Bool { renaming == location.name && !location.name.isEmpty }
 
     var body: some View {
         HStack {
+            if navigates && !isRenaming {
+                NavigationLink(value: ShelfDestination(name: location.name)) { label }
+            } else {
+                label
+            }
+        }
+        .modifier(LocationDropTarget(destination: location.name))
+    }
+
+    private var label: some View {
+        HStack {
             text
             Spacer(minLength: 8)
             LotPreviewStack(lots: location.previews)
         }
         .contentShape(.rect)
-        .dropDestination(for: LotReference.self) { references, _ in drop(references) } isTargeted: { isTargeted = $0 }
-        .listRowBackground(isTargeted ? RoundedRectangle(cornerRadius: 8).fill(.tint.opacity(0.25)) : nil)
     }
 
     private var conditionText: Text {
@@ -368,14 +429,16 @@ struct LotPreviewStack: View {
     }
 }
 
-/// Store lots dragged onto a location (`LocationsView`), with the location their view was fixed to, if any. In-app only:
-/// lot IDs last a session.
+/// Lots dragged onto a location, with the address their view was fixed to, if any. In-app only.
 nonisolated struct LotReference: Codable, Transferable, Sendable {
+    let inventory: InventoryID
+    let revision: Int
     let lots: [BrickLink.Lot.ID]
     var from: String?
 
     static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(contentType: .lotReference)
+        CodableRepresentation(for: Self.self, contentType: .lotReference)
+            .visibility(.ownProcess)
     }
 }
 
@@ -384,6 +447,7 @@ extension UTType {
 }
 
 extension InventoryViewModel {
-    /// Lots drag onto Locations: the editable store inventory, outside pick mode.
-    var dragsToLocations: Bool { document.id == .brickLink(.store) && canEditLots && !isPicking }
+    var dragsToLocations: Bool {
+        canEditLots && !isPicking && (document.id == .brickLink(.store) || document.purpose == .collection)
+    }
 }

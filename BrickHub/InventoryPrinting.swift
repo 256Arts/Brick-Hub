@@ -55,6 +55,7 @@ struct PrintJob {
     var pictures: [BrickLink.Picture.Key: CGImage] = [:]
     var labelStyle: PartArt.Style = .monochrome
     var labelPictures: [String: CGImage] = [:]
+    var purpose = BrickLink.InventoryPurpose.store
     var separator = BrickLink.Lot.tagSeparator
     var location: String?
 
@@ -79,7 +80,7 @@ struct PrintJob {
 
     var labels: [DrawerLabelItem] {
         if template == .locationLabels {
-            return DrawerLabelItem.locations(in: lots, separator: separator, only: location)
+            return DrawerLabelItem.locations(in: lots, purpose: purpose, separator: separator, only: location)
         }
         return orderedLots.map { DrawerLabelItem(part: $0) }
     }
@@ -696,7 +697,8 @@ struct PrintSheet: View {
     private func makeJob() -> PrintJob {
         let included = selectedOnly && hasSelection ? lots.filter { selection.contains($0.id) } : lots
         var job = PrintJob(title: document.title, currencyCode: document.inventory.currencyCode,
-                           template: template, paper: paper, lots: included, separator: separator, location: location)
+                           template: template, paper: paper, lots: included, purpose: document.purpose,
+                           separator: separator, location: location)
         job.pictures = pictures
         job.labelStyle = labelStyle
         job.labelPictures = labelPictures

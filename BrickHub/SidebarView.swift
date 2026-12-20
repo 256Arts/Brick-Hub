@@ -6,13 +6,27 @@ struct SidebarView: View {
     @Environment(Workspace.self) private var workspace
     @State private var pendingDelete: InventoryID?
     @State private var showsAccount = false
+    @State private var showsBrickOwl = false
+    @State private var collections: Set<InventoryID> = []
 
     private func available(_ sections: [BrickLinkSection]) -> [BrickLinkSection] {
         sections.filter { workspace.account.features.contains($0.requiredFeature) }
     }
 
     var body: some View {
+        let entries = libraryEntries
         List(selection: $window.selection) {
+            Section("Collections") {
+                files(entries.filter { collections.contains($0.id) }, collection: true)
+                Button("New Collection", systemImage: "archivebox") {
+                    window.newInventory(in: workspace, named: String(localized: "My Collection"))
+                }.selectionDisabled()
+                Button("Import Collection…", systemImage: "square.and.arrow.down") {
+                    window.importRequest = ImportRequest(destination: .newCollection)
+                }.selectionDisabled()
+                Button("Brick Owl…", systemImage: "link") { showsBrickOwl = true }
+                    .selectionDisabled()
+            }
             if workspace.account.isSignedIn {
                 Section("My BrickLink Store") { rows(available(BrickLinkSection.store)) }
             } else {
@@ -38,26 +52,17 @@ struct SidebarView: View {
                 if workspace.library.items.isEmpty && workspace.recents.entries.isEmpty {
                     EmptyLibraryRow(window: window)
                 }
-                ForEach(libraryEntries) { entry in
-                    switch entry {
-                    case let .file(item):
-                        LibraryRow(item: item, window: window)
-                            .tag(SidebarItem.inventory(item.id))
-                            .contextMenu { menu(for: item.id) }
-                            .renameAction { window.renaming = item.id }
-                            .swipeActions { deleteButton(item.id) }
-                    case let .external(file):
-                        ExternalFileRow(file: file)
-                            .tag(SidebarItem.inventory(.recent(file.id)))
-                            .contextMenu { menu(for: .recent(file.id)) }
-                            .swipeActions { removeButton(file.id) }
-                    }
-                }
+                files(entries.filter { !collections.contains($0.id) }, collection: false)
             } header: {
                 Text("Parts Lists")
             }
         }
         .navigationTitle(Bundle.main.appName)
+        .task(id: workspace.library.items) {
+            let ids = await workspace.localCollections()
+            if !Task.isCancelled { collections = Set(ids) }
+        }
+        .sheet(isPresented: $showsBrickOwl) { BrickOwlCollectionSheet() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis") {
@@ -121,6 +126,25 @@ struct SidebarView: View {
     private var libraryEntries: [LibraryEntry] {
         (workspace.library.items.map(LibraryEntry.file) + workspace.recents.entries.map(LibraryEntry.external))
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    @ViewBuilder
+    private func files(_ entries: [LibraryEntry], collection: Bool) -> some View {
+        ForEach(entries) { entry in
+            switch entry {
+            case let .file(item):
+                LibraryRow(item: item, window: window, collection: collection)
+                    .tag(SidebarItem.inventory(item.id))
+                    .contextMenu { menu(for: item.id) }
+                    .renameAction { window.renaming = item.id }
+                    .swipeActions { deleteButton(item.id) }
+            case let .external(file):
+                ExternalFileRow(file: file)
+                    .tag(SidebarItem.inventory(.recent(file.id)))
+                    .contextMenu { menu(for: .recent(file.id)) }
+                    .swipeActions { removeButton(file.id) }
+            }
+        }
     }
 
     @ViewBuilder
@@ -204,6 +228,7 @@ private struct ExternalFileRow: View {
 private struct LibraryRow: View {
     let item: Library.Item
     let window: WindowModel
+    let collection: Bool
     @Environment(Workspace.self) private var workspace
     @State private var draft = ""
     @FocusState private var isFocused: Bool
@@ -225,7 +250,7 @@ private struct LibraryRow: View {
                 Text(item.name)
             }
         } icon: {
-            Image(systemName: item.isDownloaded ? "doc" : "icloud.and.arrow.down")
+            Image(systemName: item.isDownloaded ? (collection ? InventoryPurpose.collection.systemImage : "doc") : "icloud.and.arrow.down")
         }
     }
 

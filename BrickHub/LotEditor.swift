@@ -52,6 +52,9 @@ struct LotEditor: View {
                         }
                     }
                 }
+                if let source = row.lot.reference.raw.sourceCatalog {
+                    LabeledContent(source) { Text(row.lot.importIdentifier).textSelection(.enabled) }
+                }
                 Button("Change Item…") { catalogTask = .changeItem([id]) }
                 Button("Change Color…") { catalogTask = .changeColor([id]) }
                     .disabled(!model.canChangeColor(of: [id]))
@@ -82,7 +85,7 @@ struct LotEditor: View {
         .onAppear {
             showsTiers = row.lot.tierPrices.contains { $0.quantity != 0 }
             // Fields the purpose tucks away still show when the lot uses them.
-            showsMoreFields = EditorField.moreFields(for: purpose).contains { $0.hasValue(row.lot) }
+            showsMoreFields = purpose != .collection && EditorField.moreFields(for: purpose).contains { $0.hasValue(row.lot) }
         }
     }
 
@@ -95,7 +98,7 @@ struct LotEditor: View {
             if model.canToggleExclude([row.id]) {
                 Toggle(isOn: model.statusToggle(.exclude, for: [row.id])) {
                     Text("Exclude")
-                    Text("Left out of totals, exports and uploads.")
+                    Text(purpose == .collection ? "Left out of totals and exports." : "Left out of totals, exports and uploads.")
                 }
             }
         case .extra:
@@ -105,7 +108,7 @@ struct LotEditor: View {
             }
         case .condition:
             Picker(LotField.condition.title, selection: binding(row, \.condition, .condition)) {
-                ForEach(BrickLink.Condition.allCases, id: \.self) { Text($0.title).tag($0) }
+                ForEach(BrickLink.Condition.choices(for: purpose), id: \.self) { Text($0.title(for: purpose)).tag($0) }
             }
             if row.lot.itemType?.hasSubConditions == true {
                 Picker("Completeness", selection: binding(row, \.subCondition, .condition)) {
@@ -168,7 +171,7 @@ struct LotEditor: View {
     }
 
     private func text(_ row: LotRow, _ field: LotField) -> some View {
-        LabeledContent(field.title) {
+        LabeledContent(field.title(for: purpose)) {
             TextCell(model: model, row: row, field: field, applyToSelection: false)
                 .multilineTextAlignment(.trailing)
         }
@@ -206,8 +209,7 @@ private enum EditorField: CaseIterable, Hashable {
              Group(fields: [.comments, .remarks, .marker, .reserved, .retain, .stockroom, .weight])]
         case .collection:
             [Group(fields: [.condition, .quantity]),
-             Group(title: "Value", fields: [.price, .cost]),
-             Group(fields: [.comments, .remarks, .marker])]
+             Group(fields: [.remarks, .comments])]
         case .build:
             [Group(fields: [.condition, .have, .quantity]),
              Group(fields: [.comments, .remarks])]

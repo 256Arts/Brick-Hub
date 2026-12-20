@@ -34,7 +34,7 @@ extension LotField {
             [.status, .picture, .itemID, .description, .condition, .color, .quantity, .price, .sale,
              .comments, .remarks].contains(self)
         case .collection:
-            [.status, .picture, .itemID, .description, .condition, .color, .quantity, .price, .comments].contains(self)
+            [.status, .picture, .itemID, .description, .condition, .color, .quantity, .remarks, .comments].contains(self)
         case .build:
             [.status, .picture, .itemID, .description, .condition, .color, .have, .quantity, .remarks].contains(self)
         case .purchase:
@@ -45,6 +45,8 @@ extension LotField {
     /// The title in an inventory with this purpose: a build needs its quantity, a purchase receives.
     func title(for purpose: InventoryPurpose) -> String {
         switch (self, purpose) {
+        case (.remarks, .collection): String(localized: "Location")
+        case (.comments, .collection): String(localized: "Notes")
         case (.quantity, .build): String(localized: "Need")
         case (.have, .purchase): String(localized: "Received")
         default: title
@@ -89,13 +91,13 @@ extension View {
 
 // MARK: - Toolbar
 
-/// The purpose's own actions: Upload for a store being prepared, Mark Received for a purchase,
-/// have/need progress for a build. The BrickLink store has its own Upload Changes.
+/// The purpose's own actions. The BrickLink store has its own Upload Changes.
 struct PurposeActions: View {
     let model: InventoryViewModel
     @Environment(Workspace.self) private var workspace
     @Environment(\.openURL) private var openURL
     @State private var confirmsUpload = false
+    @State private var checksCollection = false
 
     private var document: InventoryDocument { model.document }
 
@@ -104,9 +106,7 @@ struct PurposeActions: View {
         guard document.state == .ready, !document.inventory.lots.isEmpty else { return false }
         switch document.purpose {
         case .store: if case .brickLink = document.id { return false } else { return true }
-        case .collection: return false
-        case .purchase: return true
-        case .build: return false
+        case .collection, .purchase, .build: return true
         }
     }
 
@@ -129,8 +129,16 @@ struct PurposeActions: View {
             Button("Mark Received", systemImage: "checkmark.circle") { model.markHaveComplete(model.actionTargets) }
                 .help(model.selection.isEmpty ? "Mark every lot as received" : "Mark the selected lots as received")
                 .disabled(progress.isComplete)
-        case .build, .collection:
-            EmptyView()
+        case .build:
+            Button("Check Against Collection…", systemImage: "checklist") { checksCollection = true }
+                .help("Check which missing parts you can pick from a collection")
+                .sheet(isPresented: $checksCollection) { CollectionCheckSheet(build: document) }
+        case .collection:
+            if model.location == nil {
+                NavigationLink(value: CollectionRoute.locations) {
+                    Label("Locations", systemImage: BrickLinkSection.locations.systemImage)
+                }
+            }
         }
     }
 
@@ -141,7 +149,7 @@ struct PurposeActions: View {
 
 // MARK: - Status bar
 
-/// Totals for the purpose: a store's value, a collection's count and value, a build's progress.
+/// Totals for the purpose: a store's value, a collection's count, a build's progress.
 struct PurposeStatisticsText: View {
     let model: InventoryViewModel
 
@@ -153,7 +161,7 @@ struct PurposeStatisticsText: View {
         case .store:
             StatisticsText(statistics: statistics, currencyCode: code, priceDigits: digits)
         case .collection:
-            Text("\(Text("^[\(statistics.lots) lot](inflect: true)")) · \(Text("^[\(statistics.items) item](inflect: true)")) · \(value(statistics.value, code, digits))")
+            Text("\(Text("^[\(statistics.lots) lot](inflect: true)")) · \(Text("^[\(statistics.items) item](inflect: true)"))")
                 .monospacedDigit()
         case .build:
             let progress = model.haveProgress
@@ -169,6 +177,29 @@ struct PurposeStatisticsText: View {
 
     private func value(_ amount: Double, _ code: String, _ digits: Int) -> Text {
         Text.price(amount, code: code, maxDigits: digits)
+    }
+}
+
+struct CollectionBrowser: View {
+    @Bindable var model: InventoryViewModel
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            picker.pickerStyle(.segmented).fixedSize()
+            picker.pickerStyle(.menu)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+    }
+
+    private var picker: some View {
+        Picker("Collection", selection: $model.collectionType) {
+            Text("All Items").tag(Character?.none)
+            Text("Sets").tag(Character("S"))
+            Text("Minifigures").tag(Character("M"))
+            Text("Loose Parts").tag(Character("P"))
+        }
+        .labelsHidden()
     }
 }
 

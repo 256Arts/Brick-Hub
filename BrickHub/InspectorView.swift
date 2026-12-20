@@ -13,7 +13,9 @@ struct InspectorView: View {
             switch model.selection.count {
             case 0:
                 ContentUnavailableView("No Lot Selected", systemImage: "square.dashed",
-                                       description: Text("Select a lot to see its picture, price history and relationships."))
+                                       description: model.document.purpose == .collection
+                                           ? Text("Select a lot to see its details and location.")
+                                           : Text("Select a lot to see its picture, price history and relationships."))
             case 1:
                 if let id = model.selection.first, let row = model.row(for: id) {
                     LotInspector(model: model, row: row)
@@ -48,11 +50,13 @@ private struct SelectionSummary: View {
             Section {
                 LabeledContent("Lots") { Text(statistics.lots, format: .number) }
                 LabeledContent("Items") { Text(statistics.items, format: .number) }
-                LabeledContent("Value") { Text.price(statistics.value, code: code, maxDigits: model.priceFractionDigits) }
-                if statistics.lowestValue != statistics.value {
-                    LabeledContent("Minimum Value") { Text.price(statistics.lowestValue, code: code, maxDigits: model.priceFractionDigits) }
+                if model.document.purpose != .collection {
+                    LabeledContent("Value") { Text.price(statistics.value, code: code, maxDigits: model.priceFractionDigits) }
+                    if statistics.lowestValue != statistics.value {
+                        LabeledContent("Minimum Value") { Text.price(statistics.lowestValue, code: code, maxDigits: model.priceFractionDigits) }
+                    }
+                    LabeledContent("Cost") { Text.price(statistics.cost, code: code, maxDigits: model.priceFractionDigits) }
                 }
-                LabeledContent("Cost") { Text.price(statistics.cost, code: code, maxDigits: model.priceFractionDigits) }
                 if statistics.weight > 0 {
                     LabeledContent("Weight") {
                         let weight = Measurement(value: statistics.weight, unit: UnitMass.grams)
@@ -88,9 +92,10 @@ private struct SelectionFields: View {
     let ids: Set<BrickLink.Lot.ID>
 
     var body: some View {
+        let purpose = model.document.purpose
         Section {
-            picker(.condition, \.condition, BrickLink.Condition.allCases) { Text($0.title) }
-            if !model.document.purpose.tracksHave {
+            picker(.condition, \.condition, BrickLink.Condition.choices(for: purpose)) { Text($0.title(for: purpose)) }
+            if purpose == .store {
                 picker(.stockroom, \.stockroom, BrickLink.Stockroom.allCases) { Text($0.title) }
             }
             if model.canToggleExclude(ids) {
@@ -100,9 +105,11 @@ private struct SelectionFields: View {
         }
         Section {
             number(.quantity)
-            number(.price)
-            number(.cost)
-            number(.sale)
+            if purpose != .collection {
+                number(.price)
+                number(.cost)
+                number(.sale)
+            }
         } footer: {
             Text("Type +10%, -0.05, ×2 or /2 to change each lot’s own value.")
         }
@@ -139,10 +146,16 @@ private struct SelectionFields: View {
     }
 
     private func text(_ field: LotField) -> some View {
-        let shared = model.sharedValue({ field.text(.init(lot: $0, index: 0, base: nil)) ?? "" }, of: ids)
-        return TextField(field.title, value: Binding<String?> { shared } set: { value in
+        let isLocation = field == .remarks && model.document.purpose == .collection
+        let shared = model.sharedValue({ isLocation ? $0.collectionLocation : (field.text(.init(lot: $0, index: 0, base: nil)) ?? "") }, of: ids)
+        return TextField(field.title(for: model.document.purpose), value: Binding<String?> { shared } set: { value in
             // Clearing a mixed field changes nothing; clearing a shared one empties it.
-            if value != nil || shared != nil { model.setText(value ?? "", field: field, for: ids) }
+            guard value != nil || shared != nil else { return }
+            if isLocation {
+                model.set(\.collectionLocation, to: value ?? "", field: field, for: ids)
+            } else {
+                model.setText(value ?? "", field: field, for: ids)
+            }
         }, format: VerbatimFormat(), prompt: shared == nil ? Text("Multiple") : nil)
         .accessibilityIdentifier("selection.\(field.key)")
     }
@@ -170,7 +183,8 @@ private struct LotInspector: View {
     @AppStorage(AppSettings.priceGuideVAT) private var vat = BrickLink.VatType.excluded
 
     private var guideKey: BrickLink.PriceGuide.Key? {
-        row.lot.item.flatMap { BrickLink.PriceGuide.Key(item: $0, color: row.lot.color, vatType: vat) }
+        guard model.document.purpose != .collection else { return nil }
+        return row.lot.item.flatMap { BrickLink.PriceGuide.Key(item: $0, color: row.lot.color, vatType: vat) }
     }
 
     var body: some View {
@@ -193,7 +207,7 @@ private struct LotInspector: View {
                 }
                 .frame(maxWidth: .infinity)
                 if let item = lot.item {
-                    ItemStats(item: item, lot: lot, guide: guide, isLoading: priceGuide.isLoading)
+                    ItemStats(item: item, lot: lot, guide: guide, isLoading: guideKey != nil && priceGuide.isLoading)
                 }
             }
 
@@ -203,12 +217,16 @@ private struct LotInspector: View {
 
             if model.document.purpose.tracksHave {
                 HaveSection(model: model, row: row)
+            } else if model.document.purpose == .collection {
+                SelectionFields(model: model, ids: [row.id])
             }
 
             if let item = lot.item {
-                PriceHistorySection(item: item, condition: lot.condition, loader: sales,
-                                    currencyCode: model.document.inventory.currencyCode, digits: model.priceFractionDigits)
-                    .id(guideKey)
+                if model.document.purpose != .collection {
+                    PriceHistorySection(item: item, condition: lot.condition, loader: sales,
+                                        currencyCode: model.document.inventory.currencyCode, digits: model.priceFractionDigits)
+                        .id(guideKey)
+                }
                 Relationships(item: item, color: lot.color)
             } else {
                 Section {

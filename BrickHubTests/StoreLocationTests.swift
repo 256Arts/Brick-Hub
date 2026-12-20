@@ -59,6 +59,38 @@ struct StoreLocationTests {
         #expect(byName[""]?.quantity == 7)
     }
 
+    @Test func collectionAddressesStayWholeAcrossLocationsPickingAndLabels() {
+        let name = "Basement, Shelf 2/Bin 4"
+        let lots = [lot(name, quantity: 2), lot(" \(name) ", quantity: 4), lot("  ", quantity: 1)]
+        let locations = StoreLocation.all(in: lots, purpose: .collection, separator: ", ")
+        #expect(locations.count == 2)
+        #expect(locations.first { $0.name == name }?.lotCount == 2)
+        #expect(locations.first { $0.name == name }?.quantity == 6)
+        #expect(locations.first { $0.name.isEmpty }?.quantity == 1)
+        #expect(lots[1].isIn(location: name, separator: ", ", purpose: .collection))
+        #expect(!lots[1].isIn(location: "Basement", separator: ", ", purpose: .collection))
+        #expect(lots[2].isIn(location: "", separator: ", ", purpose: .collection))
+
+        let plan = PickList.plan(for: lots, purpose: .collection)
+        #expect(plan.groups.map(\.location) == [name, ""])
+        #expect(plan.alsoIn.isEmpty)
+        let job = PrintJob(title: "", currencyCode: "USD", template: .locationLabels, paper: .a4,
+                           lots: lots, purpose: .collection, location: name)
+        #expect(job.labels.map(\.id) == [name])
+    }
+
+    @Test func collectionShelvesShowNestedNamesEvenWithoutNumbers() {
+        let names = ["Home", "Home / Closet", "Home / Closet, Drawer", "Home / Closet / Drawer"]
+        var display = ShelfDisplay(showAllByDefault: true)
+        #expect(names.filter(display.includes) == names)
+        display.overrides["Home / Closet"] = false
+        #expect(names.filter(display.includes) == [names[0], names[2], names[3]])
+        let root = LocationSegment.hierarchy(names, named: \.self, layout: .init())
+        #expect(root.first?.locations == [names[0]])
+        #expect(root.first?.children.first?.locations == [names[1]])
+        #expect(root.first?.children.first?.children.first?.locations == [names[2], names[3]])
+    }
+
     @Test func noLocationMatchesEmptyRemarks() {
         #expect(lot("", quantity: 1).isIn(location: "", separator: ", "))
         #expect(!lot("A01", quantity: 1).isIn(location: "", separator: ", "))

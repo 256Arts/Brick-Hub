@@ -6,7 +6,7 @@ import SwiftUI
 struct PartOutView: View {
     enum Source: Identifiable, Hashable {
         /// Adds the parts of `quantity`× the item (Add Items).
-        case item(BrickLink.Item, color: BrickLink.Color?, condition: BrickLink.Condition, consolidates: Bool)
+        case item(BrickLink.Item, color: BrickLink.Color?, condition: BrickLink.Condition, consolidates: Bool, location: String)
         /// Replaces these lots with their parts, keeping each lot's quantity, condition and status.
         case lots(Set<BrickLink.Lot.ID>)
 
@@ -81,10 +81,13 @@ struct PartOutView: View {
         .frame(minWidth: 360, idealWidth: 480, minHeight: 480, idealHeight: 680)
         .task(id: TaskKey(sources: sources, options: options)) {
             let (sources, options) = (sources, options)
-            parts = await Task.detached(priority: .userInitiated) { Self.parts(of: sources, options: options) }.value
+            parts = nil
+            let preview = await Task.detached(priority: .userInitiated) { Self.parts(of: sources, options: options) }.value
+            guard !Task.isCancelled else { return }
+            parts = preview
         }
         .onAppear {
-            if case let .item(_, _, condition, _) = source { self.condition = condition }
+            if case let .item(_, _, condition, _, _) = source { self.condition = condition }
         }
     }
 
@@ -105,7 +108,7 @@ struct PartOutView: View {
     /// What's parted out; lots without an inventory (or quantity) are left as they are.
     private var sources: [Part] {
         switch source {
-        case let .item(item, color, _, _):
+        case let .item(item, color, _, _, _):
             return [Part(item: item, color: color, quantity: quantity, condition: condition, status: .include)]
         case let .lots(ids):
             let lots = Dictionary(model.document.inventory.lots.lazy.filter { ids.contains($0.id) }.map { ($0.id, $0) },
@@ -151,7 +154,7 @@ struct PartOutView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if !isAdding {
-                        Text("\(part.quantity)× · \(Text(part.condition.title))")
+                        Text("\(part.quantity)× · \(Text(part.condition.title(for: model.document.purpose)))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -181,7 +184,9 @@ struct PartOutView: View {
                 }
                 .onChange(of: quantity) { quantity = min(max(quantity, 1), 9999) }
                 Picker(LotField.condition.title, selection: $condition) {
-                    ForEach(BrickLink.Condition.allCases, id: \.self) { Text($0.title).tag($0) }
+                    ForEach(BrickLink.Condition.choices(for: model.document.purpose), id: \.self) {
+                        Text($0.title(for: model.document.purpose)).tag($0)
+                    }
                 }
                 .pickerStyle(.segmented)
             }
@@ -236,10 +241,14 @@ struct PartOutView: View {
 
     private func apply() {
         switch source {
-        case let .item(_, _, _, consolidates):
+        case let .item(_, _, _, consolidates, location):
             guard var parts, !parts.isEmpty else { return }
-            let rule = SaleRules.current
-            for i in parts.indices { rule.apply(to: &parts[i]) }
+            if model.document.purpose == .collection {
+                for i in parts.indices { parts[i].collectionLocation = location }
+            } else {
+                let rule = SaleRules.current
+                for i in parts.indices { rule.apply(to: &parts[i]) }
+            }
             if let result = model.apply(.add(lots: parts, consolidatingWith: consolidates ? BrickLink.MergePolicy(everyField: .fillEmpty) : nil)) {
                 model.selection = Set(result.insertedLots)
                 didAdd(parts.count)

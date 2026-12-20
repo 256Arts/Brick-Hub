@@ -21,6 +21,29 @@ Brick Hub reads and writes BrickStore's `.bsx` files, so it works side by side w
 - **Import and export**: `.bsx`, BrickLink XML and CSV
 - **Shortcuts and Spotlight** through App Intents, plus an optional local MCP server on Mac for AI assistants
 
+## Personal collections
+
+Choose **New Collection** without signing into a store. Browse sets, minifigures and loose parts in the
+same inventory. Each lot has one location, or **No Location**. Use **Move to Location** to move selected
+lots or split off a quantity. For example, moving three of ten bricks to a drawer leaves seven in the
+original location. The move is one undo step. **Locations** shows the list or shelves and can print labels.
+
+**Import Collection** previews Rebrickable Set List and Part List CSVs and Brickset owned sets and
+minifigures. Use one export per list or explicitly choose a grouping column. Locations are optional and
+never inferred from list names. Check the warnings before importing: a parts export can include the
+contents of intact sets. Brickset's loose minifigure count takes precedence over its overall count.
+Unmatched items retain their source IDs in `.bsx`; use **Change Item** to correct them. Matching uses
+offline [Rebrickable data](https://rebrickable.com/downloads/) and the app's active catalog.
+
+The optional [Brick Owl](https://www.brickowl.com/api_docs) connection reads your personal collection
+with a dedicated key stored in this device's Keychain. Map the returned fields and save selected rows
+as an independent collection. Refresh never updates local copies. Disconnect removes the key, not the
+copies. The API's successful response shape hasn't been verified with a live account; unsupported
+responses cannot be imported.
+
+In a Build, **Check Against Collection** lists what to pick by location and what's still missing after
+`Have`. It doesn't reserve stock, modify either inventory or count the contents of intact sets.
+
 ## Two apps, one codebase
 
 | | **Brick Hub** | **BrickStock** |

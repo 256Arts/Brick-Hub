@@ -17,10 +17,10 @@ struct DrawerLabelItem: Identifiable {
         partName = nil
     }
 
-    static func locations(in lots: [BrickLink.Lot], separator: String, only: String?) -> [Self] {
+    static func locations(in lots: [BrickLink.Lot], purpose: BrickLink.InventoryPurpose, separator: String, only: String?) -> [Self] {
         var names = Set<String>()
         for lot in lots where lot.status != .exclude {
-            for location in lot.locations(separator: separator) where !location.isEmpty && (only == nil || only == location) {
+            for location in lot.locations(for: purpose, separator: separator) where !location.isEmpty && (only == nil || only == location) {
                 names.insert(location)
             }
         }

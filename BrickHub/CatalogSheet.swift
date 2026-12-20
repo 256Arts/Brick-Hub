@@ -49,7 +49,7 @@ extension InventoryViewModel {
 
     /// Change Color only makes sense when some of the lots' items come in colors.
     func canChangeColor(of ids: Set<BrickLink.Lot.ID>) -> Bool {
-        document.inventory.lots.contains { ids.contains($0.id) && $0.item?.itemType?.hasColors != false }
+        document.inventory.lots.contains { ids.contains($0.id) && $0.reference.raw.sourceCatalog == nil && $0.item?.itemType?.hasColors != false }
     }
 }
 
@@ -61,12 +61,23 @@ struct ChangeItemView: View {
     @Environment(Workspace.self) private var workspace
     @State private var browser = ItemBrowserModel()
     @State private var width: CGFloat = 0
+    @State private var pendingItem: BrickLink.Item?
+    @State private var color: BrickLink.Color?
 
     var body: some View {
         NavigationStack {
             ItemBrowser(model: browser, showsCategoryList: width >= 700) { change(to: $0) }
                 .navigationTitle(ids.count == 1 ? "Change Item" : "Change Item of \(ids.count) Lots")
                 .toolbarTitleDisplayMode(.inline)
+                .navigationDestination(item: $pendingItem) { item in
+                    ColorChooser(catalog: item.catalog, item: item, selection: $color) { apply(item, color: $0) }
+                        .navigationTitle("Choose the Correct Color")
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Change") { if let color { apply(item, color: color) } }.disabled(color == nil)
+                            }
+                        }
+                }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() }
@@ -84,7 +95,20 @@ struct ChangeItemView: View {
     }
 
     private func change(to item: BrickLink.Item) {
+        // Imported numbers may identify something entirely different in BrickLink. Correcting just
+        // the design mustn't silently pair it with the catalog default or overwrite the raw IDs.
+        if item.itemType?.hasColors == true,
+           model.document.inventory.lots.contains(where: { ids.contains($0.id) && $0.reference.raw.sourceCatalog != nil }) {
+            color = nil
+            pendingItem = item
+            return
+        }
         model.apply(.set(values: [.item(to: item)], lots: ids))
+        dismiss()
+    }
+
+    private func apply(_ item: BrickLink.Item, color: BrickLink.Color) {
+        model.apply(.set(values: [.item(to: item), .color(to: .color(color))], lots: ids))
         dismiss()
     }
 }
@@ -129,7 +153,9 @@ struct ChangeColorView: View {
 
     private func change(to color: BrickLink.Color) {
         // Colorless items keep "(Not Applicable)".
-        let targets = Set(model.document.inventory.lots.filter { ids.contains($0.id) && $0.item?.itemType?.hasColors != false }.map(\.id))
+        let targets = Set(model.document.inventory.lots.filter {
+            ids.contains($0.id) && $0.reference.raw.sourceCatalog == nil && $0.item?.itemType?.hasColors != false
+        }.map(\.id))
         model.apply(.set(values: [.color(to: .color(color))], lots: targets))
         dismiss()
     }

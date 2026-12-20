@@ -30,6 +30,7 @@ extension InventoryViewModel {
 
     /// Opens the "As I Go" consolidation walk for `ids` (default: the selection; empty means all lots).
     func showConsolidationWalk(for ids: Set<BrickLink.Lot.ID>? = nil) {
+        guard document.purpose != .collection else { return }
         let ids = ids ?? selection
         let all = Set(document.inventory.lots.map(\.id))
         consolidationWalk = EditToolRequest(tool: .consolidate, lots: ids.isEmpty ? all : ids.intersection(all), isAllLots: ids.isEmpty)
@@ -62,7 +63,7 @@ extension InventoryViewModel {
         }
         switch document.purpose {
         case .store: return [.consolidate, .applySuggestedPrices, .setSale, .doorbusters, .tierPrices, .spreadCost, .changeCurrency]
-        case .collection: return [.consolidate, .changeCurrency]
+        case .collection: return [.consolidate]
         case .build: return [.consolidate]
         case .purchase: return [.consolidate, .spreadCost, .changeCurrency]
         }
@@ -85,7 +86,15 @@ struct EditToolButtons: View {
     var ids: Set<BrickLink.Lot.ID>?
 
     var body: some View {
-        if model?.availableTools.contains(.consolidate) ?? true {
+        if let model, model.document.purpose == .collection, model.document.canChangePurpose {
+            let targets = ids ?? model.selection
+            Button("Move to Location…", systemImage: "tray.and.arrow.down") {
+                model.locationMove = .init(model: model, ids: targets)
+            }
+            .disabled(!model.canEditLots || targets.isEmpty)
+            button("Consolidate Lots…", systemImage: "arrow.triangle.merge", .consolidate)
+                .keyboardShortcut("k", modifiers: [.shift, .command])
+        } else if model?.availableTools.contains(.consolidate) ?? true {
             Menu("Consolidate Lots", systemImage: "arrow.triangle.merge") {
                 Button("Instantly…", systemImage: "bolt") { model?.show(.consolidate, for: ids) }
                     .keyboardShortcut("k", modifiers: [.shift, .command])
@@ -476,6 +485,7 @@ struct ConsolidateOptions: View {
     @Binding var modes: BrickLink.MergePolicy
     /// The walk picks the lot to keep itself (the one in the drawer that most needs it).
     var choosesDestination = true
+    var byLocation = false
 
     /// Merge modes: the least lossy for each field, with prices left alone unless asked (Average); `keepsLocations` combines
     /// the remarks (storage locations). Quantities are always added up by the consolidation itself.
@@ -489,6 +499,7 @@ struct ConsolidateOptions: View {
 
     private static let fields: [LotField] = [.price, .cost, .tierP1, .tierP2, .tierP3, .bulk, .sale, .reserved, .comments, .remarks,
                                              .retain, .stockroom]
+    private static let collectionFields = fields.filter { $0 != .remarks }
 
     var body: some View {
         Section {
@@ -499,11 +510,15 @@ struct ConsolidateOptions: View {
             }
             Toggle("Keep Merged Lots with Quantity 0", isOn: $keepsEmptyLots)
         } footer: {
-            Text(choosesDestination ? "Lots with the same item, color and condition are merged into one; quantities are added."
-                 : "Parts move out of drawers that are mostly the other condition first, then out of the fullest drawers.")
+            if byLocation {
+                Text("Only lots with the same item, color, condition and location are merged. Their quantities are added.")
+            } else {
+                Text(choosesDestination ? "Lots with the same item, color and condition are merged into one; quantities are added."
+                     : "Parts move out of drawers that are mostly the other condition first, then out of the fullest drawers.")
+            }
         }
         Section("When Merging Fields") {
-            ForEach(Self.fields, id: \.self) { field in
+            ForEach(byLocation ? Self.collectionFields : Self.fields, id: \.self) { field in
                 Picker(field.title, selection: Binding { modes[field] } set: { modes[field] = $0 }) {
                     ForEach(BrickLink.MergePolicy.supportedModes(for: field), id: \.self) {
                         Text($0.title(for: field.mergeKind)).tag($0)
@@ -532,7 +547,8 @@ private struct ConsolidateTool: View {
             modes.currencyCode = model.document.inventory.currencyCode
             return .consolidate(lots: model.ordered(request.lots), into: destination.value, policy: modes, keepEmptyLots: keepsEmptyLots)
         } content: {
-            ConsolidateOptions(destination: $destination, keepsEmptyLots: $keepsEmptyLots, modes: $modes)
+            ConsolidateOptions(destination: $destination, keepsEmptyLots: $keepsEmptyLots, modes: $modes,
+                               byLocation: model.document.purpose == .collection)
         }
     }
 }

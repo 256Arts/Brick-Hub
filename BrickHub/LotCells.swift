@@ -22,11 +22,41 @@ extension LotField {
 }
 
 extension BrickLink.Condition {
+    static func choices(for purpose: InventoryPurpose) -> [Self] {
+        purpose == .collection ? [.any, .new, .used] : allCases
+    }
+
+    func title(for purpose: InventoryPurpose) -> LocalizedStringKey {
+        self == .any && purpose == .collection ? "Not Specified" : title
+    }
+
     var title: LocalizedStringKey {
         switch self {
         case .new: "New"
         case .used: "Used"
         case .any: "Any"
+        }
+    }
+}
+
+/// A collection keeps a single location, not the seller's list of tags.
+struct CollectionDetails: View {
+    let location: String
+    let notes: String
+
+    var body: some View {
+        if !location.isEmpty {
+            Label(location, systemImage: "tray")
+                .accessibilityLabel("Location: \(location)")
+                .font(.footnote)
+                .lineLimit(1)
+        }
+        if !notes.isEmpty {
+            Text(notes)
+                .accessibilityLabel("Notes: \(notes)")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
         }
     }
 }
@@ -153,17 +183,23 @@ struct TextCell: View {
     var applyToSelection = true
 
     var body: some View {
-        TextField(field.title, value: value, format: VerbatimFormat(), prompt: Text(verbatim: ""))
+        TextField(field.title(for: model.document.purpose), value: value, format: VerbatimFormat(), prompt: Text(verbatim: ""))
             .labelsHidden()
             .textFieldStyle(.plain)
             .changeHighlight(row, field, model: model)
     }
 
     private var value: Binding<String> {
-        Binding {
-            field.text(row) ?? ""
+        let isLocation = field == .remarks && model.document.purpose == .collection
+        return Binding {
+            isLocation ? row.lot.collectionLocation : (field.text(row) ?? "")
         } set: { [model, row, field, applyToSelection] value in
-            model.setText(value, field: field, for: model.targets(for: row.id, applyToSelection: applyToSelection))
+            let ids = model.targets(for: row.id, applyToSelection: applyToSelection)
+            if isLocation {
+                model.set(\.collectionLocation, to: value, field: field, for: ids)
+            } else {
+                model.setText(value, field: field, for: ids)
+            }
         }
     }
 }
@@ -172,7 +208,7 @@ extension View {
     /// Tints a value that differs from the lot's difference base; the tooltip tells what it was.
     /// With `model`, values an open edit popover proposes are tinted too (the tooltip tells what they are now).
     func changeHighlight(_ row: LotRow, _ field: LotField?, priceDigits: Int = 2, model: InventoryViewModel? = nil) -> some View {
-        modifier(ChangeHighlight(row: row, field: field, priceDigits: priceDigits,
+        modifier(ChangeHighlight(row: row, field: field, priceDigits: priceDigits, purpose: model?.document.purpose ?? .store,
                                  proposedFrom: model?.proposal == nil ? nil : model?.proposalOriginals[row.id]))
     }
 
@@ -190,6 +226,7 @@ private struct ChangeHighlight: ViewModifier {
     /// `nil` never highlights.
     let field: LotField?
     let priceDigits: Int
+    let purpose: InventoryPurpose
     /// The lot's current row when `row` shows an open edit's proposed values.
     let proposedFrom: LotRow?
 
@@ -237,8 +274,8 @@ private struct ChangeHighlight: ViewModifier {
         if field == .condition {
             let lot = base.lot
             return lot.subCondition == .none
-                ? Text("Was \(Text(lot.condition.title))")
-                : Text("Was \(Text(lot.condition.title)), \(Text(lot.subCondition.title))")
+                ? Text("Was \(Text(lot.condition.title(for: purpose)))")
+                : Text("Was \(Text(lot.condition.title(for: purpose))), \(Text(lot.subCondition.title))")
         }
         if let old = field.number(base), let new = field.number(row) {
             let format = field.numberFormat(priceDigits: priceDigits)

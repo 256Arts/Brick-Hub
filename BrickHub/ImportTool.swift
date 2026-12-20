@@ -9,6 +9,8 @@ struct ImportRequest: Identifiable {
         case inventory(InventoryViewModel)
         /// A spreadsheet opened with Open… or dropped on the window: a new library inventory.
         case newInventory(named: String)
+        /// A provider file from the library. Never fall back to treating site statistics as stock.
+        case newCollection
     }
 
     let id = UUID()
@@ -32,6 +34,15 @@ struct ImportTool: View {
     @State private var mapping: [BrickLink.CSV.Column] = []
     @State private var choosesFile = false
     @State private var isImporting = false
+    @State private var provider: BrickLink.CollectionImport?
+    @State private var useGenericMapping = false
+    @State private var isChecking = false
+    @State private var previewRevision = 0
+    @State private var acceptsLooseStock = false
+    @State private var locationColumn: Int?
+    @State private var listColumn: Int?
+    @State private var duplicateCount = 0
+    @State private var fileName = String(localized: "My Collection")
 
     /// A preview of the first records, re-split when the separator changes.
     @State private var previewRows: [[String]] = []
@@ -47,10 +58,29 @@ struct ImportTool: View {
                         if let pasted = strings.first { load(pasted, from: "Pasted Text") }
                     }
                 } footer: {
-                    if let source { Text(source) } else { Text("Choose a CSV or tab-separated file, or paste rows copied from a spreadsheet.") }
+                    if let source { Text(source) } else if isCollectionRequest {
+                        Text("Choose a Rebrickable Set List or Part List, or a Brickset export of your sets or minifigures. You can also paste CSV or tab-separated rows.")
+                    } else { Text("Choose a CSV or tab-separated file, or paste rows copied from a spreadsheet.") }
                 }
 
-                if !text.isEmpty {
+                if let provider {
+                    CollectionPreview(preview: provider, header: previewRows.first ?? [], name: fileName,
+                                      destination: collectionTarget?.document.title, duplicateCount: duplicateCount,
+                                      locationColumn: $locationColumn, listColumn: $listColumn, acceptsLooseStock: $acceptsLooseStock)
+                    if !isCollectionRequest, provider.supportsListColumn, provider.requiresLooseConfirmation {
+                        // Part,Color,Quantity is also used by ordinary spreadsheets with BrickLink IDs.
+                        Button("Not Rebrickable? Map as BrickLink Columns…") {
+                            useGenericMapping = true
+                            self.provider = nil
+                            isChecking = false
+                            previewRevision += 1
+                        }
+                    }
+                } else if isChecking {
+                    ProgressView("Checking collection…")
+                } else if !text.isEmpty, isCollectionRequest {
+                    Text("This export isn’t recognized. Check the provider and include the original header row.")
+                } else if !text.isEmpty {
                     Section("Format") {
                         Picker("Separator", selection: $delimiter) {
                             Text("Comma").tag(Character(","))
@@ -84,28 +114,45 @@ struct ImportTool: View {
                     }
                 }
             }
+            .disabled(isImporting)
             .formStyle(.grouped)
             .navigationTitle(navigationTitle)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() }.disabled(isImporting) }
                 ToolbarItem(placement: .confirmationAction) {
                     if isImporting {
                         ProgressView().controlSize(.small)
+                    } else if let provider {
+                        Button(collectionTarget == nil ? "Create" : "Import") { importCollection(provider) }
+                            .disabled(isChecking || provider.lists.isEmpty || (provider.requiresLooseConfirmation && !acceptsLooseStock))
                     } else {
-                        Button(isNewInventory ? "Create" : "Import") { runImport() }.disabled(!hasItemColumn)
+                        Button(isNewInventory ? "Create" : "Import") { runImport() }.disabled(isChecking || isCollectionRequest || !hasItemColumn)
                     }
                 }
             }
-            .fileImporter(isPresented: $choosesFile, allowedContentTypes: BrickLink.InventoryFileFormat.contentTypes) { result in
+            .fileImporter(isPresented: $choosesFile, allowedContentTypes: isCollectionRequest ? [.commaSeparatedText, .tabSeparatedText, .plainText] : BrickLink.InventoryFileFormat.contentTypes) { result in
                 switch result {
                 case let .success(url): read(url)
                 case let .failure(error): report(error.localizedDescription)
                 }
             }
-            .onChange(of: delimiter) { remap() }
+            .onChange(of: delimiter) { remap(); checkProvider() }
+            .onChange(of: locationColumn) { checkProvider() }
+            .onChange(of: listColumn) { checkProvider() }
+            .task(id: previewRevision) {
+                guard !text.isEmpty, !useGenericMapping else { return }
+                let result = await BrickLink.CollectionImport.preview(text: text, delimiter: delimiter,
+                                                                     catalog: await workspace.loadedCatalog(),
+                                                                     locationColumn: locationColumn, listColumn: listColumn)
+                guard !Task.isCancelled else { return }
+                provider = result
+                duplicateCount = result?.possibleDuplicates(in: collectionTarget?.document.inventory.lots ?? []) ?? 0
+                isChecking = false
+            }
             .onChange(of: firstRowIsHeader) { remap() }
             .onAppear {
+                if case let .newInventory(name) = request.destination { fileName = name }
                 if let text = request.text, self.text.isEmpty { load(text, from: "\(request.source ?? "")") }
             }
         }
@@ -113,17 +160,36 @@ struct ImportTool: View {
     }
 
     private var isNewInventory: Bool {
-        if case .newInventory = request.destination { true } else { false }
+        if case .inventory = request.destination { false } else { true }
+    }
+
+    private var isCollectionRequest: Bool {
+        if case .newCollection = request.destination { true } else { false }
+    }
+
+    /// Never append personal data to a marketplace inventory or flatten multiple source lists.
+    private var collectionTarget: InventoryViewModel? {
+        guard case let .inventory(model) = request.destination, model.document.canChangePurpose,
+              model.document.purpose == .collection, model.canEditLots, provider?.lists.count == 1 else { return nil }
+        return model
+    }
+
+    private func checkProvider() {
+        guard !useGenericMapping else { return }
+        isChecking = !text.isEmpty
+        previewRevision += 1
     }
 
     private var navigationTitle: LocalizedStringKey {
-        if case let .newInventory(name) = request.destination { "Open “\(name)”" } else { "Import Lots" }
+        if isCollectionRequest || provider != nil { return "Import Collection" }
+        if case let .newInventory(name) = request.destination { return "Open “\(name)”" }
+        return "Import Lots"
     }
 
     private func report(_ message: String) {
         switch request.destination {
         case let .inventory(model): model.editError = message
-        case .newInventory: window.error = .init(title: "Couldn’t Open File", message: message)
+        case .newInventory, .newCollection: window.error = .init(title: "Couldn’t Open File", message: message)
         }
     }
 
@@ -142,14 +208,20 @@ struct ImportTool: View {
     }
 
     private func load(_ string: String, from description: LocalizedStringKey) {
+        useGenericMapping = false
+        provider = nil
+        acceptsLooseStock = false
+        locationColumn = nil
+        listColumn = nil
         text = string
         source = description
         // Spreadsheets paste tab-separated; otherwise pick whichever separator splits the first line best.
-        let line = string.prefix { !$0.isNewline }
+        let line = string.drop(while: { $0.isNewline || $0 == "\u{FEFF}" }).prefix { !$0.isNewline }
         delimiter = [Character("\t"), Character(";"), Character(",")].max { a, b in
             line.filter { $0 == a }.count < line.filter { $0 == b }.count
         } ?? ","
         remap()
+        checkProvider()
     }
 
     private func remap() {
@@ -168,13 +240,45 @@ struct ImportTool: View {
             return
         }
         do {
-            load(try url.scopedText(), from: "\(url.lastPathComponent)")
+            let contents = try url.scopedText()
+            fileName = url.inventoryName
+            load(contents, from: "\(url.lastPathComponent)")
         } catch {
             report(error.localizedDescription)
         }
     }
 
+    private func importCollection(_ preview: BrickLink.CollectionImport) {
+        let lists = preview.confirmedLists(acceptsLooseStock: acceptsLooseStock)
+        guard !isImporting, !isChecking, let first = lists.first else { return }
+        if let target = collectionTarget {
+            if let result = target.apply(.add(lots: first.lots)) { target.selection = Set(result.insertedLots) }
+            dismiss()
+            return
+        }
+        isImporting = true
+        Task {
+            var created: [InventoryID] = []
+            do {
+                for list in lists {
+                    let inventory = list.inventory(currencyCode: AppSettings.newInventoryCurrency)
+                    created.append(try await workspace.saveToLibrary(inventory, named: list.libraryName(fallback: fileName)))
+                }
+            } catch {
+                window.error = .init(title: "Couldn’t Import Collection",
+                                     message: String(localized: "Created \(created.count) collections. \(error.localizedDescription)"))
+            }
+            if let first = created.first {
+                window.selection = .inventory(first)
+                window.compactColumn = .detail
+            }
+            isImporting = false
+            dismiss()
+        }
+    }
+
     private func runImport() {
+        guard !isChecking, provider == nil, !isCollectionRequest else { return }
         isImporting = true
         Task {
             defer { isImporting = false }
@@ -189,6 +293,7 @@ struct ImportTool: View {
                 return
             }
             switch request.destination {
+            case .newCollection: return
             case let .inventory(model):
                 if let result = model.apply(.add(lots: lots)) { model.selection = Set(result.insertedLots) }
                 workspace.fillCatalogGaps(in: model.document)

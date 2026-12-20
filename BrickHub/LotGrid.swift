@@ -87,7 +87,10 @@ struct LotViewMenu: View {
                 Picker("Sort By", selection: sortField) {
                     Text("Default").tag(BrickLink.LotField?.none)
                     Divider()
-                    ForEach(Self.sortFields, id: \.self) { Text($0 == .description ? String(localized: "Name") : $0.title).tag(BrickLink.LotField?.some($0)) }
+                    let purpose = model.document.purpose
+                    ForEach(purpose == .collection ? Self.collectionSortFields : Self.sortFields, id: \.self) { field in
+                        Text(field == .description ? String(localized: "Name") : field.title(for: purpose)).tag(BrickLink.LotField?.some(field))
+                    }
                 }
                 .pickerStyle(.inline)
                 if model.sortOrder.first != nil {
@@ -108,6 +111,7 @@ struct LotViewMenu: View {
 
     /// The same sort the table's column headers set, so it carries across view modes.
     private static let sortFields: [BrickLink.LotField] = [.itemID, .description, .quantity, .price, .dateAdded, .dateLastSold]
+    private static let collectionSortFields: [BrickLink.LotField] = [.itemID, .description, .quantity, .condition, .remarks, .comments, .dateAdded]
 
     private var sortField: Binding<BrickLink.LotField?> {
         Binding {
@@ -252,7 +256,7 @@ struct LotGrid: View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 12, pinnedViews: .sectionHeaders) {
                 if model.isPicking {
-                    let plan = PickList.plan(for: rows.map(\.lot), separator: separator)
+                    let plan = PickList.plan(for: rows.map(\.lot), purpose: model.document.purpose, separator: separator)
                     ForEach(plan.groups, id: \.location) { group in
                         Section {
                             ForEach(group.positions.map { (row: rows[$0], alsoIn: plan.alsoIn[$0] ?? []) }, id: \.row.id) { item in
@@ -300,7 +304,7 @@ struct LotGrid: View {
                               count: model.isPicking ? model.pickCount(of: row, in: workspace.pickProgress) : nil,
                               otherLocations: alsoIn, currencyCode: model.document.inventory.currencyCode,
                               digits: model.priceFractionDigits,
-                              tracksHave: model.document.purpose.tracksHave,
+                              purpose: model.document.purpose,
                               isSelected: !model.isPicking && model.selection.contains(row.id))
             .excludedAppearance(row.lot)
             .removedByProposal(model.isRemovedByProposal(row.id))
@@ -355,8 +359,7 @@ struct LotCard: View {
     let otherLocations: [String]
     let currencyCode: String
     let digits: Int
-    /// Build and Purchase: "have/need" instead of the quantity.
-    let tracksHave: Bool
+    let purpose: InventoryPurpose
     let isSelected: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -404,6 +407,7 @@ struct LotCard: View {
                             }
                         } else {
                             details(showsID: true)
+                            comment
                             amounts.padding(.top, 4)
                         }
                     }
@@ -443,8 +447,10 @@ struct LotCard: View {
             // Empty indicator/tag stacks would still add spacing before the text, so only add them when shown.
             if row.conflict != nil || lot.isIncomplete || row.isChanged { LotIndicator(row: row) }
             if lot.status == .extra || lot.counterPart || lot.alternateID != 0 { LotTags(lot: lot) }
-            Text(showsID ? "\(Text(lot.condition.title)) · \(lot.colorName) · \(lot.itemID)"
-                         : "\(Text(lot.condition.title)) · \(lot.colorName)")
+            let condition = Text(lot.condition.title(for: purpose))
+            let description = purpose == .collection && (lot.colorID == 0 || lot.colorName.isEmpty)
+                ? condition : Text("\(condition) · \(lot.colorName)")
+            (showsID ? Text("\(description) · \(lot.itemID)") : description)
                 .lineLimit(1)
         }
         .font(.subheadline)
@@ -452,7 +458,9 @@ struct LotCard: View {
     }
 
     @ViewBuilder private var comment: some View {
-        if count != nil, !lot.comments.isEmpty {
+        if purpose == .collection, count == nil {
+            CollectionDetails(location: lot.collectionLocation, notes: lot.comments)
+        } else if count != nil, !lot.comments.isEmpty {
             Text(lot.comments)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -472,7 +480,7 @@ struct LotCard: View {
     }
 
     private var amounts: some View {
-        let quantity = tracksHave
+        let quantity = purpose.tracksHave
             ? Text(verbatim: "\(lot.have.formatted())/\(lot.quantity.formatted())")
                 .foregroundStyle(lot.isMissingItems ? AnyShapeStyle(.primary) : AnyShapeStyle(.green))
             : Text(lot.quantity, format: .number)
@@ -480,6 +488,9 @@ struct LotCard: View {
         let price = Text.price(lot.price, code: currencyCode, maxDigits: digits, narrowSymbol: true)
         return Group {
             switch layout {
+            case _ where purpose == .collection:
+                Text("Quantity: \(quantity)")
+                    .font(.subheadline)
             case .cards:
                 Text("\(quantity) × \(price)")
                     .font(.subheadline)
@@ -570,8 +581,9 @@ enum PickList {
         var alsoIn: [Int: [String]]
     }
 
-    static func plan(for lots: [BrickLink.Lot], separator: String = BrickLink.Lot.tagSeparator) -> Plan {
-        let places = lots.map { $0.locations(separator: separator) }
+    static func plan(for lots: [BrickLink.Lot], purpose: BrickLink.InventoryPurpose = .store,
+                     separator: String = BrickLink.Lot.tagSeparator) -> Plan {
+        let places = lots.map { $0.locations(for: purpose, separator: separator) }
         let inOrder: (String, String) -> Bool = { $0.localizedStandardCompare($1) == .orderedAscending }
         var stops = Set(places.compactMap { $0.count == 1 ? $0[0] : nil })
         var assigned: [Int: String] = [:]
