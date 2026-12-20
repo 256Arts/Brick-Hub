@@ -280,7 +280,7 @@ private struct EmptyScopeView: View {
         } description: {
             switch model.scope {
             case .changed: Text("Lots you edit appear here until they’re uploaded.")
-            case .needsAttention: Text("Every lot is in the catalog, in stock and priced.")
+            case .needsAttention: Text("No quantity issues, pricing errors or merge conflicts were found.")
             case .excluded, .all: Text("Lots you exclude stay in the inventory but are left out of totals and exports.")
             }
         } actions: {

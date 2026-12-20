@@ -15,13 +15,6 @@ struct SidebarView: View {
         List(selection: $window.selection) {
             if workspace.account.isSignedIn {
                 Section("My BrickLink Store") { rows(available(BrickLinkSection.store)) }
-                Section("Buying") {
-                    rows(available(BrickLinkSection.buying))
-                    if workspace.account.authenticationError != nil {
-                        SignInRow(message: "BrickLink no longer accepts your sign-in.", button: "Sign In Again…",
-                                  window: window)
-                    }
-                }
             } else {
                 Section("BrickLink") {
                     SignInRow(message: workspace.account.features.contains(.carts)
@@ -29,6 +22,16 @@ struct SidebarView: View {
                               : "Sign in to work with your store inventory and orders.",
                               button: "Sign In…", window: window)
                 }
+            }
+            Section("Buying") {
+                if workspace.account.isSignedIn {
+                    rows(available(BrickLinkSection.buying))
+                    if workspace.account.authenticationError != nil {
+                        SignInRow(message: "BrickLink no longer accepts your sign-in.", button: "Sign In Again…",
+                                  window: window)
+                    }
+                }
+                Label("Deals", systemImage: "tag").tag(SidebarItem.deals)
             }
 
             Section {
@@ -53,13 +56,17 @@ struct SidebarView: View {
             } header: {
                 Text("Parts Lists")
             }
-            Section("Tools") {
-                Label("Deals", systemImage: "tag").tag(SidebarItem.deals)
-                Label("Minifig Scale", systemImage: "ruler").tag(SidebarItem.scale)
-            }
         }
         .navigationTitle(Bundle.main.appName)
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu("More", systemImage: "ellipsis") {
+                    Button("Minifig Scale", systemImage: "ruler") {
+                        window.selection = .scale
+                        window.compactColumn = .detail
+                    }
+                }
+            }
             #if os(iOS)
             // The Mac has a Settings window (⌘,) instead.
             ToolbarItem(placement: .topBarLeading) {

@@ -101,6 +101,9 @@ enum LocationSort: String, CaseIterable, Identifiable {
 /// No Location (lots with empty remarks) leads the list when there are any.
 struct LocationsView: View {
     @Bindable var window: WindowModel
+    @Binding var shelves: Bool
+    @AppStorage("locations.shelfLayout") private var layoutData = Data()
+    @State private var configuring = false
     @Environment(Workspace.self) private var workspace
     @AppStorage("locations.sort") private var sort = LocationSort.name
     @AppStorage(AppSettings.tagSeparator) private var separator = BrickLink.Lot.tagSeparator
@@ -120,15 +123,73 @@ struct LocationsView: View {
         if workspace.brickLinkCopies[.store] == nil {
             BrickLinkDownloadView(source: .store, title: String(localized: "Locations"))
         } else if let document = workspace.document(for: .brickLink(.store)) {
-            list(document)
+            content(document)
         }
     }
 
-    private func list(_ document: InventoryDocument) -> some View {
+    private func content(_ document: InventoryDocument) -> some View {
         let all = locations ?? []
         let unplaced = all.first { $0.name.isEmpty }
-        let named = all.filter { !$0.name.isEmpty }.sorted(by: sort.areInIncreasingOrder)
-        return List(selection: $window.selectedLocation) {
+        let named = all.filter { !$0.name.isEmpty }.sorted(by: (shelves ? LocationSort.name : sort).areInIncreasingOrder)
+        let layout = (try? JSONDecoder().decode(BrickLink.ShelfLayout.self, from: layoutData)) ?? .init()
+        return Group {
+            if shelves {
+                ShelfView(locations: named, unplaced: unplaced, layout: layout)
+            } else {
+                list(document, named: named, unplaced: unplaced)
+            }
+        }
+        .sheet(isPresented: $configuring) {
+            ShelfSettings(names: named.map(\.name), draft: layout) { updated in
+                if let data = try? JSONEncoder().encode(updated) { layoutData = data }
+            }
+        }
+        .overlay {
+            if locations?.isEmpty == true {
+                ContentUnavailableView("No Lots", systemImage: BrickLinkSection.locations.systemImage,
+                                       description: Text("Your store inventory has no lots."))
+            } else if locations == nil {
+                ProgressView()
+            }
+        }
+        .focusedSceneValue(document)
+        .refreshable { await refresh() }
+        .focusedSceneValue(\.refreshAction, RefreshAction(perform: refresh))
+        .navigationTitle("Locations")
+        .sheet(item: $printing) { request in
+            PrintSheet(locationsIn: document, only: request.location)
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Menu("View", systemImage: shelves ? "square.grid.3x3" : "rectangle.split.2x1") {
+                    Picker("View", selection: $shelves) {
+                        Label("Split View", systemImage: "rectangle.split.2x1").tag(false)
+                        Label("Shelves", systemImage: "square.grid.3x3").tag(true)
+                    }
+                    .pickerStyle(.inline)
+                    Button("Shelf Layout…", systemImage: "slider.horizontal.3") { configuring = true }
+                        .disabled(named.isEmpty)
+                }
+                Menu("More", systemImage: "ellipsis") {
+                    Button("Print Location Labels…", systemImage: "printer") { printing = LabelRequest(location: nil) }
+                        .disabled(document.state != .ready || named.isEmpty)
+                    if !shelves { SortMenu(selection: $sort) { Text($0.title) } }
+                }
+            }
+        }
+        .task(id: [document.revision.description, separator, "\(document.state == .ready)"]) {
+            guard document.state == .ready else { return }
+            let updated = await Self.locations(in: document.inventory.lots, separator: separator)
+            guard !Task.isCancelled else { return }
+            if shelves, layoutData.isEmpty, locations == nil, updated.contains(where: { !$0.name.isEmpty }) {
+                configuring = true
+            }
+            locations = updated
+        }
+    }
+
+    private func list(_ document: InventoryDocument, named: [StoreLocation], unplaced: StoreLocation?) -> some View {
+        List(selection: $window.selectedLocation) {
             if let unplaced {
                 LocationRow(location: unplaced, renaming: $renaming) { _ in } drop: { move($0, to: "", in: document) }
                     .tag(unplaced.name)
@@ -155,42 +216,12 @@ struct LocationsView: View {
 
         // Two-line rows: macOS lists otherwise keep single-line row heights.
         .environment(\.defaultMinListRowHeight, 44)
-        .overlay {
-            if locations?.isEmpty ?? false {
-                ContentUnavailableView("No Lots", systemImage: BrickLinkSection.locations.systemImage,
-                                       description: Text("Your store inventory has no lots."))
-            } else if locations == nil {
-                ProgressView()
-            }
-        }
         .confirmationDialog("Merge Locations?", isPresented: Binding(get: { pendingMerge != nil }, set: { if !$0 { pendingMerge = nil } }),
                             presenting: pendingMerge) { merge in
             Button("Merge") { rename(merge.from, to: merge.into, in: document, confirmed: true) }
             Button("Cancel", role: .cancel) {}
         } message: { merge in
             Text("“\(merge.into)” already exists. Renaming “\(merge.from)” to it moves all its lots into “\(merge.into)”.")
-        }
-        // Undo/Redo for renames, also with no location selected.
-        .focusedSceneValue(document)
-        .refreshable { await refresh() }
-        .focusedSceneValue(\.refreshAction, RefreshAction(perform: refresh))
-        .navigationTitle("Locations")
-        .sheet(item: $printing) { request in
-            PrintSheet(locationsIn: document, only: request.location)
-        }
-        .toolbar {
-            ToolbarItem(placement: .secondaryAction) {
-                Button("Print Location Labels…", systemImage: "printer") { printing = LabelRequest(location: nil) }
-                    .disabled(document.state != .ready || named.isEmpty)
-            }
-            ToolbarItem(placement: .primaryAction) {
-                SortMenu(selection: $sort) { Text($0.title) }
-            }
-        }
-        // Edits move lots between locations: recount on every change.
-        .task(id: [document.revision.description, separator, "\(document.state == .ready)"]) {
-            guard document.state == .ready else { return }
-            locations = await Self.locations(in: document.inventory.lots, separator: separator)
         }
     }
 
@@ -310,7 +341,7 @@ extension LocationRow {
 }
 
 /// A location's biggest lots as overlapping pictures, the first on top.
-private struct LotPreviewStack: View {
+struct LotPreviewStack: View {
     let lots: [BrickLink.Lot]
 
     var body: some View {

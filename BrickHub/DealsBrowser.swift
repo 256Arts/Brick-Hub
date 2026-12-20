@@ -68,7 +68,7 @@ private struct MarketDeals: View {
             .refreshable { await DealAlerts.refresh(store, force: true) }
             .toolbar {
                 Toggle("Favorites", systemImage: "heart", isOn: $favoritesOnly)
-                Menu("Filters", systemImage: "line.3.horizontal.decrease.circle") {
+                Menu("Filters", systemImage: "line.3.horizontal.decrease") {
                     Picker("Theme", selection: $theme) {
                         Text("All Themes").tag("")
                         ForEach(store.themes, id: \.self) { Text($0).tag($0) }

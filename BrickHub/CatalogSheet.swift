@@ -9,8 +9,7 @@ enum CatalogTask: Identifiable, Hashable {
     case changeColor(Set<BrickLink.Lot.ID>)
     /// "Part Out" these lots: replace them with their parts.
     case partOut(Set<BrickLink.Lot.ID>)
-    /// Print directly for a set lot, or choose a set when the inventory contains its parts.
-    case bagLabels(BagLabelSet?)
+    case bagLabels(BagLabelSet)
 
     var id: Self { self }
 }

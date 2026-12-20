@@ -34,7 +34,7 @@ nonisolated enum BrickLinkSection: String, CaseIterable, Identifiable, Hashable 
         case .storeInventory: "Store Inventory"
         case .locations: "Locations"
         case .orders: "Orders Received"
-        case .analytics: "Analytics"
+        case .analytics: "Sales"
         case .placedOrders: "Orders Placed"
         case .wantedLists: "Wanted Lists"
         case .carts: "Carts"

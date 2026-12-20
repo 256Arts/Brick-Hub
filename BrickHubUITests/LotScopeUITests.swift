@@ -23,9 +23,9 @@ final class LotScopeUITests: XCTestCase {
         XCTAssertTrue(inventory.waitForExistence(timeout: 30), "the Bulk Plates sidebar item")
         press(inventory)
 
-        // Until the catalog resolves the lots, every lot is "not in catalog".
+        // Only the unpriced lot needs attention, even before the catalog resolves the lots.
         let attention = text(app, "Needs Attention (1)")
-        XCTAssertTrue(attention.waitForExistence(timeout: 300), "one lot needs attention once resolved")
+        XCTAssertTrue(attention.waitForExistence(timeout: 30), "one lot needs attention")
         XCTAssertFalse(text(app, "Changed (0)").exists, "empty scopes aren't offered")
         XCTAssertEqual(rowCount(app), 6, "All shows every lot")
 

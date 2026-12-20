@@ -24,7 +24,7 @@ struct AnalyticsView: View {
                                 status: account.orders.status, hasValue: updated != nil, retry: refresh)
             }
         }
-        .navigationTitle("Analytics")
+        .navigationTitle(Text(BrickLinkSection.analytics.title))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Picker("Period", selection: $period) {

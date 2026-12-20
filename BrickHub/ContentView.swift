@@ -9,6 +9,7 @@ struct ContentView: View {
     @Environment(\.undoManager) private var sceneUndoManager
     @State private var window = WindowModel()
     @SceneStorage("selection") private var storedSelection: SidebarItem?
+    @SceneStorage("locations.shelves") private var shelves = false
 
     var body: some View {
         splitView
@@ -45,6 +46,10 @@ struct ContentView: View {
             }
             .onAppear { if window.selection == nil { window.selection = storedSelection } }
             .onChange(of: window.selection) { storedSelection = window.selection }
+            .onChange(of: shelves) {
+                window.selectedLocation = nil
+                window.compactColumn = .content
+            }
             .onChange(of: scenePhase) {
                 if scenePhase == .active { workspace.library.refresh() }
             }
@@ -54,7 +59,7 @@ struct ContentView: View {
     /// Order, cart, wanted list and location sections are three columns — sidebar, list, selection — everything else two.
     @ViewBuilder
     private var splitView: some View {
-        if workspace.account.isSignedIn, let section = window.selection?.listSection {
+        if workspace.account.isSignedIn, let section = window.selection?.listSection, section != .locations || !shelves {
             NavigationSplitView(preferredCompactColumn: $window.compactColumn) {
                 SidebarView(window: window)
                     .navigationSplitViewColumnWidth(min: 240, ideal: 260, max: 400)
@@ -64,7 +69,7 @@ struct ContentView: View {
                     case .orders: OrdersView(kind: .received, window: window)
                     case .placedOrders: OrdersView(kind: .placed, window: window)
                     case .carts: CartsView(window: window)
-                    case .locations: LocationsView(window: window)
+                    case .locations: LocationsView(window: window, shelves: $shelves)
                     case .wantedLists: WantedListsView(window: window)
                     case .storeInventory, .analytics: EmptyView() // No list column.
                     }
@@ -89,7 +94,16 @@ struct ContentView: View {
                 SidebarView(window: window)
                     .navigationSplitViewColumnWidth(min: 240, ideal: 260, max: 400)
             } detail: {
-                DetailView(selection: window.selection)
+                if workspace.account.isSignedIn, window.selection?.listSection == .locations, shelves {
+                    NavigationStack {
+                        LocationsView(window: window, shelves: $shelves)
+                            .navigationDestination(for: ShelfDestination.self) { destination in
+                                LocationDetail(location: destination.name)
+                            }
+                    }
+                } else {
+                    DetailView(selection: window.selection)
+                }
             }
         }
     }

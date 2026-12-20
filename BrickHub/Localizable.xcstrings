@@ -10962,42 +10962,42 @@
         }
       }
     },
-    "Every lot is in the catalog, in stock and priced.": {
+    "No quantity issues, pricing errors or merge conflicts were found.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle Lots sind im Katalog, auf Lager und mit Preis versehen."
+            "value": "Keine Mengenfehler, Preisfehler oder Konflikte beim Zusammenführen gefunden."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todos los lotes están en el catálogo, en stock y con precio."
+            "value": "No se encontraron errores de cantidad o precio ni conflictos de combinación."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tous les lots sont au catalogue, en stock et munis d’un prix."
+            "value": "Aucune erreur de quantité ou de prix et aucun conflit de fusion n’ont été détectés."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alla partier finns i katalogen, i lager och har pris."
+            "value": "Inga fel i antal eller priser och inga sammanslagningskonflikter hittades."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "すべてのロットがカタログにあり、在庫があり、価格が設定されています。"
+            "value": "数量や価格の誤り、マージの競合は見つかりませんでした。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "所有批次都在目录中、有库存且已定价。"
+            "value": "未发现数量问题、定价错误或合并冲突。"
           }
         }
       }

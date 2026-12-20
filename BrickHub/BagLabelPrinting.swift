@@ -80,52 +80,20 @@ private struct BagLabel: View {
     }
 }
 
-/// A build may already have been parted out, so a set lot isn't required.
 struct BagLabelSheet: View {
-    let set: BagLabelSet?
+    let set: BagLabelSet
     @Environment(\.dismiss) private var dismiss
-    @State private var chosenSet: BagLabelSet?
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let set {
-                    BagLabelOptions(set: set)
-                } else {
-                    BagLabelSetPicker(selection: $chosenSet)
-                        .navigationDestination(item: $chosenSet) { BagLabelOptions(set: $0) }
+            BagLabelOptions(set: set)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel", role: .cancel) { dismiss() }
+                    }
                 }
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) { dismiss() }
-                }
-            }
         }
         .frame(minWidth: 320, idealWidth: 520, minHeight: 420, idealHeight: 540)
-    }
-}
-
-private struct BagLabelSetPicker: View {
-    @Binding var selection: BagLabelSet?
-    @Environment(Workspace.self) private var workspace
-    @State private var browser = ItemBrowserModel(fixedTypeID: "S")
-
-    var body: some View {
-        ItemBrowser(model: browser, choose: choose)
-            .navigationTitle("Choose a Set")
-            .toolbarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Next") { browser.selectedItem.map(choose) }
-                        .disabled(browser.selectedItem == nil)
-                }
-            }
-            .task { await browser.start(workspace: workspace) }
-    }
-
-    private func choose(_ item: BrickLink.Item) {
-        selection = BagLabelSet(id: item.id, name: item.name)
     }
 }
 
