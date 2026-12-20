@@ -21,6 +21,11 @@ nonisolated struct StoreLocation: Identifiable, Sendable {
 
     var id: String { name }
 
+    @MainActor var conditionTitle: LocalizedStringKey? {
+        if hasMixedCondition { return "Mixed" }
+        return condition?.title
+    }
+
     static let targetPreviewCount = 5
     static let maxPreviewCount = 8
 
@@ -102,7 +107,7 @@ enum LocationSort: String, CaseIterable, Identifiable {
 struct LocationsView: View {
     @Bindable var window: WindowModel
     @Binding var shelves: Bool
-    @AppStorage("locations.shelfLayout") private var layoutData = Data()
+    @AppStorage(AppSettings.shelfLayout) private var layoutData = Data()
     @AppStorage("locations.shelfDisplay") private var displayData = Data()
     @State private var configuring = false
     @Environment(Workspace.self) private var workspace
@@ -305,8 +310,7 @@ private struct LocationRow: View {
     }
 
     private var conditionText: Text {
-        if location.hasMixedCondition { return Text(" · Mixed") }
-        if let condition = location.condition { return Text(" · \(Text(condition.title))") }
+        if let title = location.conditionTitle { return Text(" · \(Text(title))") }
         return Text("")
     }
 
@@ -347,12 +351,13 @@ extension LocationRow {
 /// A location's biggest lots as overlapping pictures, the first on top.
 struct LotPreviewStack: View {
     let lots: [BrickLink.Lot]
+    var size: CGFloat = 34
 
     var body: some View {
-        HStack(spacing: -14) {
+        HStack(spacing: -size * 14 / 34) {
             ForEach(Array(lots.enumerated()), id: \.element.id) { index, lot in
                 LotPicture(item: lot.item, color: lot.color)
-                    .frame(width: 34, height: 34)
+                    .frame(width: size, height: size)
                     // Follows the picture's outline: separates overlapping parts without a tile behind them.
                     .shadow(color: .black.opacity(0.25), radius: 1.5, x: 1)
                     .zIndex(Double(lots.count - index))

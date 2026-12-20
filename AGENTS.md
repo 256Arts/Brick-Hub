@@ -93,7 +93,8 @@ or BrickStoreKit; port features from behaviour only. This repo is public: no sec
   `OrderAlerts` (opt-in, Settings > Orders): 15-min check while running + `BGAppRefreshTask` on iOS → notification for
   new received orders; icon badge = orders to pick, ship or invoice (same as the sidebar badge).
 - Locations can switch from Split View to Shelves (`ShelfView`), a detail stack pushing `LocationDetail` by exact remarks name.
-  `BrickLink.ShelfLayout` parses each name and wraps nested grids per segment. Sorting applies only to Split View.
+  `BrickLink.ShelfLayout` parses each name and wraps nested grids per segment; the lot Location filter and Show on Shelves
+  picker use the same segment hierarchy without changing the underlying names. Sorting applies only to Split View.
 - Sales (`AnalyticsView`, `.receivedOrders`) is a sidebar detail, not a list column. `BrickLink.StoreAnalytics`
   groups paid-through-completed item subtotals by seller currency and day. Sales and Orders use
   `BrickLinkAccount.refreshOrders(lastDays:force:)` to check full date coverage before skipping a download.

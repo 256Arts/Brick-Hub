@@ -23,6 +23,8 @@ enum AppSettings {
     /// Joins remarks and comments when lots are consolidated, and splits a lot's remarks into its locations
     /// for picking; `BrickLink.Lot.tagSeparator` (", ") until changed.
     static let tagSeparator = "lots.tagSeparator"
+    /// Shared by the shelf map and location pickers.
+    static let shelfLayout = "locations.shelfLayout"
     /// Create Listing (`MarketplaceListing`): its own Adjust By (%) and Minimum Price on top of the pricing strategy,
     /// how lots group into listings, and `DiscountTiers` (JSON).
     static let listingAdjustment = "listing.adjustment"

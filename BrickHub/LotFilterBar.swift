@@ -7,12 +7,10 @@ import SwiftUI
 struct LotFilterBar: View {
     @Bindable var model: InventoryViewModel
     @AppStorage(AppSettings.tagSeparator) private var separator = BrickLink.Lot.tagSeparator
+    @AppStorage(AppSettings.shelfLayout) private var layoutData = Data()
     @State private var values: [LotField: [Option]] = [:]
 
     nonisolated static let fields: [LotField] = [.itemType, .category, .condition, .color, .remarks]
-    /// The remarks field is filtered by its individual locations.
-    private static func title(_ field: LotField) -> String { field == .remarks ? String(localized: "Location") : field.title }
-
     var body: some View {
         HStack(spacing: 8) {
             Text("Filters:")
@@ -22,7 +20,11 @@ struct LotFilterBar: View {
                 // Hide pickers with nothing to choose, unless one of its values is applied. A view fixed to one
                 // location (Locations) has no Location picker.
                 if options.count > 1 || selection(field).wrappedValue != nil, field != .remarks || model.location == nil {
-                    picker(field, options: options)
+                    if field == .remarks {
+                        LocationFilterPicker(options: options, layoutData: layoutData, selection: selection(field))
+                    } else {
+                        picker(field, options: options)
+                    }
                 }
             }
             if model.hasFill { fillPicker }
@@ -50,11 +52,11 @@ struct LotFilterBar: View {
     }
 
     private func picker(_ field: LotField, options: [Option]) -> some View {
-        Picker(Self.title(field), selection: selection(field)) {
-            Text(Self.title(field)).tag(String?.none)
+        Picker(field.title, selection: selection(field)) {
+            Text(field.title).tag(String?.none)
             Divider()
             ForEach(options) { option in
-                Text("\(field == .remarks ? FilterToken.locationName(option.value) : option.value) (\(option.count))")
+                Text("\(option.value) (\(option.count))")
                     .tag(String?.some(option.value))
             }
         }
@@ -112,5 +114,69 @@ struct LotFilterBar: View {
                 .map { Option(value: $0.key, count: $0.value) }
         }
         return result
+    }
+}
+
+private struct LocationFilterPicker: View {
+    let options: [LotFilterBar.Option]
+    let layoutData: Data
+    @Binding var selection: String?
+
+    var body: some View {
+        let layout = (try? JSONDecoder().decode(BrickLink.ShelfLayout.self, from: layoutData)) ?? .init()
+        let segments = LocationSegment.hierarchy(options.filter { !$0.value.isEmpty }, named: \.value, layout: layout)
+        Menu {
+            Button {
+                selection = nil
+            } label: {
+                if selection == nil { Label("Any Location", systemImage: "checkmark") }
+                else { Text("Any Location") }
+            }
+            Divider()
+            ForEach(segments) { LocationFilterBranch(segment: $0, selection: $selection) }
+            if let unplaced = options.first(where: { $0.value.isEmpty }) {
+                LocationFilterChoice(option: unplaced, title: FilterToken.locationName(""), selection: $selection)
+            }
+        } label: {
+            if let selection { Text(FilterToken.locationName(selection)) }
+            else { Text("Location") }
+        }
+        .menuOrder(.fixed)
+        .fixedSize()
+    }
+}
+
+private struct LocationFilterBranch: View {
+    let segment: LocationSegment<LotFilterBar.Option>
+    @Binding var selection: String?
+
+    var body: some View {
+        if segment.children.isEmpty, segment.locations.count == 1, let location = segment.locations.first {
+            LocationFilterChoice(option: location, title: segment.id, selection: $selection)
+        } else {
+            Menu(segment.id) {
+                ForEach(segment.locations) { LocationFilterChoice(option: $0, title: $0.value, selection: $selection) }
+                ForEach(segment.children) { LocationFilterBranch(segment: $0, selection: $selection) }
+            }
+            .menuOrder(.fixed)
+        }
+    }
+}
+
+private struct LocationFilterChoice: View {
+    let option: LotFilterBar.Option
+    let title: String
+    @Binding var selection: String?
+
+    var body: some View {
+        Button {
+            selection = option.value
+        } label: {
+            if selection == option.value {
+                Label("\(title) (\(option.count))", systemImage: "checkmark")
+            } else {
+                Text("\(title) (\(option.count))")
+            }
+        }
     }
 }

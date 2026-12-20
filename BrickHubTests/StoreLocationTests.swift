@@ -5,6 +5,31 @@ import Testing
 
 @MainActor
 struct StoreLocationTests {
+    @Test func locationHierarchyPreservesExactNamesAtAnyDepth() throws {
+        let names = ["A", "A-1", "A-1-2", "A_1_2", "A-10", "B-1"]
+        let root = LocationSegment.hierarchy(names, named: \.self, layout: .init())
+        #expect(root.map(\.id) == ["A", "B"])
+        let a = try #require(root.first)
+        #expect(a.locations == ["A"])
+        #expect(a.children.map(\.id) == ["1", "10"])
+        let firstDrawer = try #require(a.children.first)
+        #expect(firstDrawer.locations == ["A-1"])
+        #expect(firstDrawer.children.map(\.id) == ["2"])
+        #expect(firstDrawer.children.first?.locations == ["A-1-2", "A_1_2"])
+    }
+
+    @Test func locationHierarchyUsesCustomShelfSeparators() throws {
+        var layout = BrickLink.ShelfLayout()
+        layout.automatic = false
+        layout.separators = "/"
+        layout.splitLettersAndNumbers = false
+        let root = LocationSegment.hierarchy(["A-1/2", "A-1/3"], named: \.self, layout: layout)
+        let a = try #require(root.first)
+        #expect(root.map(\.id) == ["A-1"])
+        #expect(a.children.map(\.id) == ["2", "3"])
+        #expect(a.children.first?.locations == ["A-1/2"])
+    }
+
     @Test func shelfDisplaySeparatesNotesAndRemembersExceptions() throws {
         let names = ["A1", "1.1.2", "A-1.5", "some are in the used bin", "used", "Bin 2"]
         var display = ShelfDisplay()

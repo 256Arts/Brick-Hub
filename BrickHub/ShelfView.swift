@@ -33,7 +33,7 @@ struct ShelfSettings: View {
             Form {
                 Section {
                     NavigationLink {
-                        ShelfNamePicker(names: names, display: $display)
+                        ShelfNamePicker(names: names, layout: draft, display: $display)
                     } label: {
                         LabeledContent("Show on Shelves", value: "\(included.count) of \(names.count)")
                     }
@@ -77,18 +77,40 @@ struct ShelfSettings: View {
 
 private struct ShelfNamePicker: View {
     let names: [String]
+    let layout: BrickLink.ShelfLayout
     @Binding var display: ShelfDisplay
     @State private var search = ""
 
     var body: some View {
         let matches = search.isEmpty ? names : names.filter { $0.localizedStandardContains(search) }
-        List(matches, id: \.self) { name in
-            Toggle(name, isOn: Binding {
-                display.includes(name)
-            } set: { display.overrides[name] = $0 })
+        let segments = LocationSegment.hierarchy(matches, named: \.self, layout: layout)
+        List(segments) { segment in
+            ShelfNameBranch(segment: segment, display: $display)
         }
         .searchable(text: $search)
         .navigationTitle("Show on Shelves")
+    }
+}
+
+private struct ShelfNameBranch: View {
+    let segment: LocationSegment<String>
+    @Binding var display: ShelfDisplay
+
+    var body: some View {
+        if segment.children.isEmpty, segment.locations.count == 1, let name = segment.locations.first {
+            toggle(name, title: segment.id)
+        } else {
+            DisclosureGroup(segment.id) {
+                ForEach(segment.locations, id: \.self) { toggle($0, title: $0) }
+                ForEach(segment.children) { ShelfNameBranch(segment: $0, display: $display) }
+            }
+        }
+    }
+
+    private func toggle(_ name: String, title: String) -> some View {
+        Toggle(title, isOn: Binding {
+            display.includes(name)
+        } set: { display.overrides[name] = $0 })
     }
 }
 
@@ -221,21 +243,37 @@ private struct ShelfCell: View {
     let location: StoreLocation
 
     var body: some View {
+        let name = FilterToken.locationName(location.name)
+        let previews = location.previews.prefix(3)
+        let count = Text("^[\(location.lotCount) lot](inflect: true)")
         NavigationLink(value: ShelfDestination(name: location.name)) {
-            ViewThatFits(in: .vertical) {
-                VStack(spacing: 4) {
-                    Text(FilterToken.locationName(location.name)).fontWeight(.medium)
-                    LotPreviewStack(lots: Array(location.previews.prefix(3)))
+            HStack(alignment: .top, spacing: 6) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name).font(.subheadline.weight(.medium))
+                    if !previews.isEmpty {
+                        LotPreviewStack(lots: Array(previews), size: 20)
+                    }
                 }
-                Text(FilterToken.locationName(location.name)).fontWeight(.medium)
+                .frame(minWidth: 40, alignment: .leading)
+                VStack(alignment: .trailing, spacing: 1) {
+                    if let condition = location.conditionTitle {
+                        Text(condition)
+                    }
+                    count.monospacedDigit()
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             }
-            .frame(width: 104, height: 68)
-            .padding(6)
-            .background(.background, in: .rect(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).stroke(.separator) }
-            .contentShape(.rect)
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .frame(minWidth: 90, minHeight: 44)
+            .background(Color.primary.opacity(0.07), in: .rect(cornerRadius: 8))
+            .contentShape(.rect(cornerRadius: 8))
         }
         .buttonStyle(.plain)
-        .accessibilityValue("^[\(location.lotCount) lot](inflect: true)")
+        .accessibilityLabel(Text(name))
+        .accessibilityValue(location.conditionTitle.map { Text("\(Text($0)), ^[\(location.lotCount) lot](inflect: true)") }
+                            ?? count)
     }
 }
