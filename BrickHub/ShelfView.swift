@@ -244,30 +244,29 @@ private struct ShelfCell: View {
 
     var body: some View {
         let name = FilterToken.locationName(location.name)
-        let previews = location.previews.prefix(3)
+        let previews = location.previews(limit: 4)
         let count = Text("^[\(location.lotCount) lot](inflect: true)")
         NavigationLink(value: ShelfDestination(name: location.name)) {
-            HStack(alignment: .top, spacing: 6) {
-                VStack(alignment: .leading, spacing: 1) {
+            VStack(spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(name).font(.subheadline.weight(.medium))
-                    if !previews.isEmpty {
-                        LotPreviewStack(lots: Array(previews), size: 20)
-                    }
-                }
-                .frame(minWidth: 40, alignment: .leading)
-                VStack(alignment: .trailing, spacing: 1) {
                     if let condition = location.conditionTitle {
-                        Text(condition)
+                        Text(condition).font(.caption2).foregroundStyle(.secondary)
                     }
-                    count.monospacedDigit()
+                    Spacer(minLength: 4)
+                    Text(location.lotCount, format: .number)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                if !previews.isEmpty {
+                    LotPreviewStack(lots: previews, size: 30)
+                }
             }
-            .lineLimit(1)
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
             .frame(minWidth: 90, minHeight: 44)
+            .fixedSize(horizontal: true, vertical: false)
             .background(Color.primary.opacity(0.07), in: .rect(cornerRadius: 8))
             .contentShape(.rect(cornerRadius: 8))
         }

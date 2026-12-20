@@ -12,8 +12,9 @@ nonisolated struct StoreLocation: Identifiable, Sendable {
     var condition: BrickLink.Condition?
     var hasMixedCondition = false
     /// Its biggest lots (by quantity) with a picture, one per item and color, at most `maxPreviewCount`;
-    /// `previewCount(min:max:)` says how many to show.
-    var previews: [BrickLink.Lot] { Array(ranked.prefix(previewCount)).map(\.lot) }
+    /// Split View uses the adaptive count; Shelves uses a fixed cap.
+    var previews: [BrickLink.Lot] { previews(limit: previewCount) }
+    func previews(limit: Int) -> [BrickLink.Lot] { ranked.prefix(limit).map(\.lot) }
     var previewCount = StoreLocation.targetPreviewCount
     private var ranked: [(key: BrickLink.Picture.Key, lot: BrickLink.Lot)] = []
 
