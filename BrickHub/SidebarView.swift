@@ -68,7 +68,7 @@ struct SidebarView: View {
                     }
                     Button("Import from Brick Owl…", systemImage: "link") { showsBrickOwl = true }
                     Divider()
-                    Button("Minifig Scale", systemImage: "ruler") {
+                    Button("Minifigure Scale Calculator", systemImage: "ruler") {
                         window.selection = .scale
                         window.compactColumn = .detail
                     }

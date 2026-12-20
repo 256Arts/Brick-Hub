@@ -27,7 +27,7 @@ struct MinifigScaleView: View {
             .padding()
             .frame(maxWidth: .infinity)
         }
-        .navigationTitle("Scale Calculator")
+        .navigationTitle("Minifigure Scale Calculator")
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
