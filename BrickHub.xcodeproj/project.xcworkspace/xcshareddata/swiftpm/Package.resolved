@@ -7,7 +7,7 @@
       "location" : "https://github.com/256Arts/BrickKit",
       "state" : {
         "branch" : "main",
-        "revision" : "1132d221555a13a55d136c57d81db891f879773d"
+        "revision" : "8083caf3757aa29c8d33cc4121ab6b897d5317a7"
       }
     },
     {
@@ -16,7 +16,7 @@
       "location" : "https://github.com/256Arts/BrickStoreKit",
       "state" : {
         "branch" : "main",
-        "revision" : "b1860579e21171153a2ff08dc3423a20c17cf987"
+        "revision" : "7f981c7d8130a9d3c50d34a3f70de7379437b92b"
       }
     },
     {
