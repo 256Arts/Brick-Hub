@@ -15,9 +15,10 @@ struct SidebarView: View {
 
     var body: some View {
         let entries = libraryEntries
+        let (collectionEntries, otherEntries) = (entries.filter(isCollection), entries.filter { !isCollection($0) })
         List(selection: $window.selection) {
             Section("Collections") {
-                files(entries.filter { collections.contains($0.id) }, collection: true)
+                files(collectionEntries, collection: true)
             }
             if workspace.account.isSignedIn {
                 Section("My BrickLink Store") { rows(available(BrickLinkSection.store)) }
@@ -44,7 +45,7 @@ struct SidebarView: View {
                 if workspace.library.items.isEmpty && workspace.recents.entries.isEmpty {
                     EmptyLibraryRow(window: window)
                 }
-                files(entries.filter { !collections.contains($0.id) }, collection: false)
+                files(otherEntries, collection: false)
             } header: {
                 Text("Parts Lists")
             }
@@ -128,6 +129,13 @@ struct SidebarView: View {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
+    private func isCollection(_ entry: LibraryEntry) -> Bool {
+        if let document = workspace.openDocument(for: entry.id), document.state == .ready {
+            return document.purpose == .collection
+        }
+        return collections.contains(entry.id)
+    }
+
     @ViewBuilder
     private func files(_ entries: [LibraryEntry], collection: Bool) -> some View {
         ForEach(entries) { entry in
@@ -143,6 +151,12 @@ struct SidebarView: View {
                     .tag(SidebarItem.inventory(.recent(file.id)))
                     .contextMenu { menu(for: .recent(file.id)) }
                     .swipeActions { removeButton(file.id) }
+            }
+            if collection {
+                Label("Locations", systemImage: BrickLinkSection.locations.systemImage)
+                    .padding(.leading, 16)
+                    .accessibilityLabel(Text("Locations in \(entry.name)"))
+                    .tag(SidebarItem.collectionLocations(entry.id))
             }
         }
     }

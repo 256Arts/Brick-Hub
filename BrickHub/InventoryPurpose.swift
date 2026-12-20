@@ -106,7 +106,8 @@ struct PurposeActions: View {
         guard document.state == .ready, !document.inventory.lots.isEmpty else { return false }
         switch document.purpose {
         case .store: if case .brickLink = document.id { return false } else { return true }
-        case .collection, .purchase, .build: return true
+        case .collection: return false
+        case .purchase, .build: return true
         }
     }
 
@@ -134,11 +135,7 @@ struct PurposeActions: View {
                 .help("Check which missing parts you can pick from a collection")
                 .sheet(isPresented: $checksCollection) { CollectionCheckSheet(build: document) }
         case .collection:
-            if model.location == nil {
-                NavigationLink(value: CollectionRoute.locations) {
-                    Label("Locations", systemImage: BrickLinkSection.locations.systemImage)
-                }
-            }
+            EmptyView()
         }
     }
 

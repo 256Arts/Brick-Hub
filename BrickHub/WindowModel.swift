@@ -125,6 +125,7 @@ final class WindowModel {
             do {
                 let renamed = try await workspace.rename(id, to: name)
                 if selection == .inventory(id) { selection = .inventory(renamed) }
+                if selection == .collectionLocations(id) { selection = .collectionLocations(renamed) }
             } catch {
                 self.error = ErrorMessage(title: "Couldn’t Rename Inventory", message: error.localizedDescription)
             }
@@ -135,7 +136,7 @@ final class WindowModel {
         Task {
             do {
                 try await workspace.delete(id)
-                if selection == .inventory(id) { selection = nil }
+                if selection == .inventory(id) || selection == .collectionLocations(id) { selection = nil }
             } catch {
                 self.error = ErrorMessage(title: "Couldn’t Delete Inventory", message: error.localizedDescription)
             }

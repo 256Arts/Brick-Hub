@@ -127,17 +127,31 @@ struct LocationsView: View {
 
 /// Both representations push the collection's lots on its own stack. Neither touches the store selection.
 struct CollectionLocationsView: View {
-    let document: InventoryDocument
+    let id: InventoryID
+    @Environment(Workspace.self) private var workspace
     @SceneStorage("collection.locations.shelves") private var shelves = false
     @AppStorage("collection.locations.shelfDisplay") private var displayData = Data()
     @AppStorage(AppSettings.collectionShelfLayout) private var layoutData = Data()
 
     var body: some View {
-        InventoryLocations(document: document, shelves: $shelves, displayData: $displayData, layoutData: $layoutData, selection: nil)
-            .navigationSubtitle(document.title)
-            .navigationDestination(for: ShelfDestination.self) { destination in
-                InventoryDetail(id: document.id, location: destination.name)
+        if let document = workspace.document(for: id) {
+            switch document.state {
+            case .loading:
+                ProgressView("Loading…")
+            case let .failed(message):
+                ContentUnavailableView("Can’t Open Inventory", systemImage: "exclamationmark.triangle", description: Text(message))
+            case .ready where document.purpose == .collection:
+                InventoryLocations(document: document, shelves: $shelves, displayData: $displayData, layoutData: $layoutData, selection: nil)
+                    .navigationSubtitle(document.title)
+                    .navigationDestination(for: ShelfDestination.self) { destination in
+                        InventoryDetail(id: id, location: destination.name)
+                    }
+            case .ready:
+                ContentUnavailableView("Not a Collection", systemImage: BrickLinkSection.locations.systemImage)
             }
+        } else {
+            ContentUnavailableView("Inventory Not Found", systemImage: "questionmark.folder")
+        }
     }
 }
 

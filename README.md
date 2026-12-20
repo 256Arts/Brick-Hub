@@ -26,7 +26,8 @@ Brick Hub reads and writes BrickStore's `.bsx` files, so it works side by side w
 Choose **More > New Collection** without signing into a store. Browse sets, minifigures and loose parts in the
 same inventory. Each lot has one location, or **No Location**. Use **Move to Location** to move selected
 lots or split off a quantity. For example, moving three of ten bricks to a drawer leaves seven in the
-original location. The move is one undo step. **Locations** shows the list or shelves and can print labels.
+original location. The move is one undo step. The **Locations** row beneath each collection shows the list
+or shelves and can print labels.
 
 **More > Import Collection** previews Rebrickable Set List and Part List CSVs and Brickset owned sets and
 minifigures. Use one export per list or explicitly choose a grouping column. Locations are optional and

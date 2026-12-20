@@ -59,6 +59,7 @@ nonisolated enum SidebarItem: Hashable {
     case deals, scale
     case brickLink(BrickLinkSection)
     case inventory(InventoryID)
+    case collectionLocations(InventoryID)
 }
 
 extension SidebarItem {
@@ -82,6 +83,10 @@ nonisolated extension SidebarItem: RawRepresentable {
         case "bricklink": guard let section = BrickLinkSection(rawValue: value) else { return nil }; self = .brickLink(section)
         case "library": self = .inventory(.library(value))
         case "recent": guard let uuid = UUID(uuidString: value) else { return nil }; self = .inventory(.recent(uuid))
+        case "collection-locations":
+            guard value.hasPrefix("library:") || value.hasPrefix("recent:"),
+                  case let .inventory(id)? = SidebarItem(rawValue: value) else { return nil }
+            self = .collectionLocations(id)
         case "source":
             guard let source = try? JSONDecoder().decode(BrickLink.Source.self, from: Data(value.utf8)) else { return nil }
             self = .inventory(.brickLink(source))
@@ -94,6 +99,7 @@ nonisolated extension SidebarItem: RawRepresentable {
         case .deals: "tool:deals"
         case .scale: "tool:scale"
         case let .brickLink(section): "bricklink:\(section.rawValue)"
+        case let .collectionLocations(id): "collection-locations:\(SidebarItem.inventory(id).rawValue)"
         case let .inventory(.library(fileName)): "library:\(fileName)"
         case let .inventory(.recent(uuid)): "recent:\(uuid.uuidString)"
         case let .inventory(.brickLink(source)): "source:" + String(decoding: (try? JSONEncoder().encode(source)) ?? Data(), as: UTF8.self)

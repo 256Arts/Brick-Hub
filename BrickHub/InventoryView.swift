@@ -1,8 +1,6 @@
 import BrickWorkspace
 import SwiftUI
 
-enum CollectionRoute: Hashable { case locations }
-
 /// An open inventory: its lots in the chosen view mode (`LotsView`), filtering, and totals or pick progress.
 struct InventoryView: View {
     let document: InventoryDocument
@@ -57,9 +55,6 @@ struct InventoryView: View {
             content.brickLinkInventory(source, model: model, showsInspector: $showsInspector, isCompact: isCompact)
         } else {
             content
-                .navigationDestination(for: CollectionRoute.self) { _ in
-                    CollectionLocationsView(document: document)
-                }
                 .toolbar {
                     InventoryToolbar(model: model, showsInspector: $showsInspector, isCompact: isCompact) {
                         Group {

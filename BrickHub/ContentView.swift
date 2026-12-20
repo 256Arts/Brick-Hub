@@ -169,6 +169,9 @@ private struct DetailView: View {
         case let .inventory(id):
             NavigationStack { InventoryDetail(id: id) }
                 .id(id)
+        case let .collectionLocations(id):
+            NavigationStack { CollectionLocationsView(id: id) }
+                .id(SidebarItem.collectionLocations(id))
         }
     }
 }
