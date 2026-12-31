@@ -1,0 +1,42 @@
+{
+  "originHash" : "10fa29f1901ca0b9241e16d36c91a3ef8bc90f0995f5fd124900dbba7fa995f8",
+  "pins" : [
+    {
+      "identity" : "brickkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/256Arts/BrickKit",
+      "state" : {
+        "branch" : "main",
+        "revision" : "214246b247e11cdc604a7ccd22936184e86494ed"
+      }
+    },
+    {
+      "identity" : "brickstorekit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/256Arts/BrickStoreKit",
+      "state" : {
+        "branch" : "main",
+        "revision" : "bc8ad85427821d7a21b8d038dd782de11f9b6e9f"
+      }
+    },
+    {
+      "identity" : "pricehistorykit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/256Arts/PriceHistoryKit",
+      "state" : {
+        "revision" : "052aa71a473e0faaeb76ce9396cea2e0074a9547",
+        "version" : "1.0.0"
+      }
+    },
+    {
+      "identity" : "swiftsoup",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/scinfu/SwiftSoup",
+      "state" : {
+        "revision" : "0f2673d141da653f5a0747525524dbed72dbc4ff",
+        "version" : "2.15.0"
+      }
+    }
+  ],
+  "version" : 3
+}
