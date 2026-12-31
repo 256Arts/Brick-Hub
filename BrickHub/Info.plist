@@ -24,6 +24,9 @@
 	<array>
 		<string>fetch</string>
 	</array>
+	<!-- Export compliance: only HTTPS and request signing. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>CFBundleDocumentTypes</key>
